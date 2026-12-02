@@ -129,26 +129,6 @@ export class CarVisual {
       this.addMesh(support);
     }
 
-    const wheelGeometry = new THREE.CylinderGeometry(
-      this.spec.wheelRadiusM,
-      this.spec.wheelRadiusM,
-      this.spec.wheelWidthM,
-      18,
-      1,
-      false,
-    );
-    wheelGeometry.rotateZ(Math.PI / 2);
-
-    const rimGeometry = new THREE.CylinderGeometry(
-      this.spec.wheelRadiusM * 0.58,
-      this.spec.wheelRadiusM * 0.58,
-      this.spec.wheelWidthM * 1.02,
-      12,
-      1,
-      false,
-    );
-    rimGeometry.rotateZ(Math.PI / 2);
-
     const wheelMaterial = new THREE.MeshStandardMaterial({
       color: 0x0d0f12,
       roughness: 0.9,
@@ -161,6 +141,26 @@ export class CarVisual {
     });
 
     for (const wheelSpec of this.spec.wheels) {
+      const wheelGeometry = new THREE.CylinderGeometry(
+        wheelSpec.radiusM,
+        wheelSpec.radiusM,
+        wheelSpec.widthM,
+        18,
+        1,
+        false,
+      );
+      wheelGeometry.rotateZ(Math.PI / 2);
+
+      const rimGeometry = new THREE.CylinderGeometry(
+        wheelSpec.radiusM * 0.58,
+        wheelSpec.radiusM * 0.58,
+        wheelSpec.widthM * 1.02,
+        12,
+        1,
+        false,
+      );
+      rimGeometry.rotateZ(Math.PI / 2);
+
       const pivot = new THREE.Group();
       pivot.name = `wheel-pivot-${wheelSpec.id}`;
       pivot.position.set(...wheelSpec.hardpointM);
@@ -179,9 +179,9 @@ export class CarVisual {
 
       const spokeA = new THREE.Mesh(
         new THREE.BoxGeometry(
-          this.spec.wheelWidthM * 1.03,
-          this.spec.wheelRadiusM * 0.14,
-          this.spec.wheelRadiusM * 1.55,
+          wheelSpec.widthM * 1.03,
+          wheelSpec.radiusM * 0.14,
+          wheelSpec.radiusM * 1.55,
         ),
         rimMaterial,
       );
@@ -190,9 +190,9 @@ export class CarVisual {
 
       const spokeB = new THREE.Mesh(
         new THREE.BoxGeometry(
-          this.spec.wheelWidthM * 1.03,
-          this.spec.wheelRadiusM * 1.55,
-          this.spec.wheelRadiusM * 0.14,
+          wheelSpec.widthM * 1.03,
+          wheelSpec.radiusM * 1.55,
+          wheelSpec.radiusM * 0.14,
         ),
         rimMaterial,
       );

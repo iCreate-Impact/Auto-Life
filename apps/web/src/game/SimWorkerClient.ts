@@ -11,7 +11,7 @@ import {
   type TimedSimSnapshot,
 } from "@auto-life/shared";
 
-const READY_TIMEOUT_MS = 8_000;
+const READY_TIMEOUT_MS = 10_000;
 
 export interface SimWorkerClientCallbacks {
   onStats: (stats: SimStats) => void;

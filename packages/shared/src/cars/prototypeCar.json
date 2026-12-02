@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "id": "kestrel-240",
+  "name": "Kestrel 240",
+  "chassis": {
+    "massKg": 1280,
+    "centerOfMassM": [0, -0.12, 0],
+    "inertiaKgM2": [520, 1700, 1600],
+    "halfExtentsM": [0.78, 0.24, 2],
+    "colliderCenterM": [0, 0, 0],
+    "linearDamping": 0.03,
+    "angularDamping": 0.18,
+    "friction": 0.7,
+    "restitution": 0.02
+  },
+  "suspension": {
+    "restLengthM": 0.3,
+    "maxCompressionM": 0.2,
+    "springRateNPerM": 39000,
+    "bumpStopTravelM": 0.12,
+    "bumpStopRateNPerM": 160000,
+    "damperCompressionNsPerM": 2600,
+    "damperReboundNsPerM": 3400
+  },
+  "wheels": [
+    {
+      "id": "frontLeft",
+      "hardpointM": [0.82, 0, 1.28],
+      "radiusM": 0.32,
+      "widthM": 0.24,
+      "steerable": true,
+      "driven": false
+    },
+    {
+      "id": "frontRight",
+      "hardpointM": [-0.82, 0, 1.28],
+      "radiusM": 0.32,
+      "widthM": 0.24,
+      "steerable": true,
+      "driven": false
+    },
+    {
+      "id": "rearLeft",
+      "hardpointM": [0.82, 0, -1.3],
+      "radiusM": 0.32,
+      "widthM": 0.24,
+      "steerable": false,
+      "driven": true
+    },
+    {
+      "id": "rearRight",
+      "hardpointM": [-0.82, 0, -1.3],
+      "radiusM": 0.32,
+      "widthM": 0.24,
+      "steerable": false,
+      "driven": true
+    }
+  ],
+  "tire": {
+    "compound": "sport",
+    "pacejka": {
+      "longitudinal": {
+        "b": 10.5,
+        "c": 1.65,
+        "d": 1.15,
+        "e": 0.9
+      },
+      "lateral": {
+        "b": 8.5,
+        "c": 1.35,
+        "d": 1.05,
+        "e": 0.85
+      }
+    },
+    "rollingResistanceCoefficient": 0.012,
+    "relaxationLengthM": 0.35
+  },
+  "drivetrain": {
+    "layout": "rwd",
+    "engine": {
+      "idleRpm": 850,
+      "redlineRpm": 7200,
+      "torqueCurve": [
+        { "rpm": 800, "torqueNm": 180 },
+        { "rpm": 2000, "torqueNm": 260 },
+        { "rpm": 4000, "torqueNm": 320 },
+        { "rpm": 6000, "torqueNm": 300 },
+        { "rpm": 7200, "torqueNm": 245 }
+      ]
+    },
+    "gearbox": {
+      "gearRatios": [3.2, 2.1, 1.5, 1.15, 0.92, 0.78],
+      "reverseRatio": 3.1,
+      "finalDrive": 3.7,
+      "shiftTimeSeconds": 0.12
+    },
+    "brakes": {
+      "maxTorqueNm": 9000,
+      "biasFront": 0.62,
+      "handbrakeTorqueNm": 3200
+    },
+    "differential": {
+      "type": "open"
+    }
+  }
+}

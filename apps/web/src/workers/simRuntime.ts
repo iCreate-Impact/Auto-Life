@@ -1,5 +1,6 @@
 import {
-  DemoVehicleSimulation,
+  initVehiclePhysics,
+  RapierVehicleSimulation,
   SimulationRunner,
 } from "@auto-life/physics";
 import {
@@ -25,8 +26,10 @@ const STATS_INTERVAL_MS = 1000 / STORE_UPDATE_HZ;
 
 export function startSimWorker(scope: SimWorkerScope): void {
   let initialized = false;
+  let initializing = false;
+  let disposed = false;
   let running = false;
-  let simulation: DemoVehicleSimulation | null = null;
+  let simulation: RapierVehicleSimulation | null = null;
   let runner: SimulationRunner | null = null;
   let writer: SimRenderStateWriter | null = null;
   let channel: SimStateChannel = "message";
@@ -150,16 +153,24 @@ export function startSimWorker(scope: SimWorkerScope): void {
     });
   };
 
-  const initialize = (stateBuffer: SharedArrayBuffer | null): void => {
-    if (initialized) {
+  const initialize = async (
+    stateBuffer: SharedArrayBuffer | null,
+  ): Promise<void> => {
+    if (initialized || initializing || disposed) {
       return;
     }
+    initializing = true;
 
     try {
       channel = stateBuffer ? "shared" : "message";
       writer = stateBuffer ? new SimRenderStateWriter(stateBuffer) : null;
 
-      simulation = new DemoVehicleSimulation();
+      await initVehiclePhysics();
+      if (disposed) {
+        return;
+      }
+
+      simulation = new RapierVehicleSimulation();
       runner = new SimulationRunner({
         simulation,
         publishEveryTicks: SIM_TICK_HZ / RENDER_STATE_HZ,
@@ -182,16 +193,22 @@ export function startSimWorker(scope: SimWorkerScope): void {
       });
       scheduleNext();
     } catch (error) {
-      fail(toErrorMessage(error));
+      if (!disposed) {
+        fail(toErrorMessage(error));
+      }
+    } finally {
+      initializing = false;
     }
   };
 
   const dispose = (): void => {
+    disposed = true;
     running = false;
     if (timerHandle !== null) {
       scope.clearTimeout(timerHandle);
       timerHandle = null;
     }
+    simulation?.dispose();
     simulation = null;
     runner = null;
     writer = null;
@@ -205,7 +222,7 @@ export function startSimWorker(scope: SimWorkerScope): void {
     }
     switch (message.type) {
       case "sim/init": {
-        initialize(message.stateBuffer);
+        void initialize(message.stateBuffer);
         break;
       }
       case "sim/dispose": {

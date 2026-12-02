@@ -52,7 +52,7 @@ export default function GameShell() {
             </span>
             <span className="game-hud-sep" />
             <span>C · {cameraMode}</span>
-            <span className="game-hud-preview">chunk 3</span>
+            <span className="game-hud-preview">chunk 4a</span>
           </div>
           <Link className="game-exit" href="/">
             Exit
@@ -63,11 +63,12 @@ export default function GameShell() {
       {phase === "booting" ? (
         <div className="game-boot">
           <section className="game-boot-card">
-            <p className="eyebrow">Phase 0 / Chunk 3</p>
-            <h1>Starting simulation</h1>
+            <p className="eyebrow">Phase 0 / Chunk 4a</p>
+            <h1>Settling the chassis</h1>
             <p className="lede">
-              Booting the fixed 120 Hz physics worker and connecting its
-              render-state channel before the scene comes online.
+              Booting Rapier and the four-wheel raycast suspension before
+              the fixed 120 Hz physics worker starts publishing render
+              state.
             </p>
           </section>
         </div>

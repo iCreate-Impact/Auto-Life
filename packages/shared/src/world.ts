@@ -12,8 +12,12 @@ export interface WorldObstacle {
 
 export const GROUND_SIZE_M = 500;
 
+/**
+ * Chassis-reference spawn height at the static suspension compression point.
+ * Must stay aligned with the car definition and the visual wheel hardpoints.
+ */
 export const CAR_SPAWN = {
-  positionM: [0, 0.47, 0] as const,
+  positionM: [0, 0.54, 0] as const,
   yawRad: 0,
 };
 

@@ -9,6 +9,29 @@ export {
   TELEMETRY_HZ,
 } from "./constants";
 export type { QualityTier } from "./constants";
+export {
+  CAR_SCHEMA_VERSION,
+  CAR_WHEEL_IDS,
+  PROTOTYPE_CAR_DEFINITION,
+  validateCarDefinition,
+} from "./carDefinition";
+export type {
+  BrakeDefinition,
+  CarDefinition,
+  CarWheelId,
+  ChassisDefinition,
+  DrivetrainDefinition,
+  DrivetrainLayout,
+  EngineDefinition,
+  EngineTorquePoint,
+  GearboxDefinition,
+  PacejkaCoefficients,
+  SuspensionDefinition,
+  TireCompound,
+  TireDefinition,
+  Vec3,
+  WheelDefinition,
+} from "./carDefinition";
 export { CAR_SPAWN, GROUND_SIZE_M, WORLD_OBSTACLES } from "./world";
 export type { WorldObstacle } from "./world";
 export {

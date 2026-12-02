@@ -1,11 +1,20 @@
+import {
+  PROTOTYPE_CAR_DEFINITION,
+  type CarDefinition,
+  type CarWheelId,
+} from "@auto-life/shared";
+
 /**
- * Visual-only placeholder dimensions. Chunk 4 replaces this with dimensions
- * sourced from the shared car definition so physics and rendering agree.
+ * Visual-only body proportions. Wheel hardpoints, tire sizes and suspension
+ * travel come from the shared car definition so the renderer and physics use
+ * the same attachment points.
  */
 export interface WheelVisualSpec {
-  readonly id: "frontLeft" | "frontRight" | "rearLeft" | "rearRight";
+  readonly id: CarWheelId;
   readonly hardpointM: readonly [number, number, number];
   readonly steerable: boolean;
+  readonly radiusM: number;
+  readonly widthM: number;
 }
 
 export interface CarVisualSpec {
@@ -13,40 +22,40 @@ export interface CarVisualSpec {
   readonly bodyCenterM: readonly [number, number, number];
   readonly cabinSizeM: readonly [number, number, number];
   readonly cabinCenterM: readonly [number, number, number];
-  readonly wheelRadiusM: number;
-  readonly wheelWidthM: number;
   readonly suspensionRestLengthM: number;
   readonly wheels: readonly WheelVisualSpec[];
 }
 
-export const PROTOTYPE_CAR_VISUAL: CarVisualSpec = {
-  bodySizeM: [1.78, 0.42, 4.1],
-  bodyCenterM: [0, -0.02, 0],
-  cabinSizeM: [1.46, 0.36, 1.95],
-  cabinCenterM: [0, 0.28, -0.28],
-  wheelRadiusM: 0.32,
-  wheelWidthM: 0.24,
-  suspensionRestLengthM: 0.27,
-  wheels: [
-    {
-      id: "frontLeft",
-      hardpointM: [0.85, 0.05, 1.25],
-      steerable: true,
-    },
-    {
-      id: "frontRight",
-      hardpointM: [-0.85, 0.05, 1.25],
-      steerable: true,
-    },
-    {
-      id: "rearLeft",
-      hardpointM: [0.85, 0.05, -1.3],
-      steerable: false,
-    },
-    {
-      id: "rearRight",
-      hardpointM: [-0.85, 0.05, -1.3],
-      steerable: false,
-    },
-  ],
-};
+export function createCarVisualSpec(car: CarDefinition): CarVisualSpec {
+  const [bodyWidthM, bodyHeightM, bodyLengthM] =
+    car.chassis.halfExtentsM.map((value) => value * 2) as [
+      number,
+      number,
+      number,
+    ];
+
+  return {
+    bodySizeM: [bodyWidthM, bodyHeightM, bodyLengthM],
+    bodyCenterM: car.chassis.colliderCenterM,
+    cabinSizeM: [bodyWidthM * 0.82, 0.36, bodyLengthM * 0.49],
+    cabinCenterM: [
+      car.chassis.colliderCenterM[0],
+      car.chassis.colliderCenterM[1] +
+        bodyHeightM * 0.5 +
+        0.12,
+      car.chassis.colliderCenterM[2] - bodyLengthM * 0.14,
+    ],
+    suspensionRestLengthM: car.suspension.restLengthM,
+    wheels: car.wheels.map((wheel) => ({
+      id: wheel.id,
+      hardpointM: wheel.hardpointM,
+      steerable: wheel.steerable,
+      radiusM: wheel.radiusM,
+      widthM: wheel.widthM,
+    })),
+  };
+}
+
+export const PROTOTYPE_CAR_VISUAL: CarVisualSpec = createCarVisualSpec(
+  PROTOTYPE_CAR_DEFINITION,
+);
