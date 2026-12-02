@@ -7,12 +7,19 @@ import {
   type RenderReadyInfo,
   type RenderStats,
 } from "@auto-life/engine";
+import type {
+  SimStats,
+  TimedSimSnapshot,
+} from "@auto-life/shared";
 
+import { SimWorkerClient } from "./SimWorkerClient";
 import { useGameStore } from "./store";
 
 export interface AutoLifeDebugApi {
   getReadyInfo: () => RenderReadyInfo | null;
   getStats: () => RenderStats | null;
+  getSimStats: () => SimStats | null;
+  getSimSnapshot: () => TimedSimSnapshot | null;
   getCameraMode: () => CameraMode;
 }
 
@@ -25,7 +32,9 @@ declare global {
 export class GameClient {
   private readonly container: HTMLElement;
   private host: RenderHost | null = null;
+  private sim: SimWorkerClient | null = null;
   private latestStats: RenderStats | null = null;
+  private latestSimStats: SimStats | null = null;
   private debugApi: AutoLifeDebugApi | null = null;
   private disposed = false;
 
@@ -50,6 +59,8 @@ export class GameClient {
     this.debugApi = null;
     this.host?.dispose();
     this.host = null;
+    this.sim?.dispose();
+    this.sim = null;
   }
 
   private async boot(): Promise<void> {
@@ -62,13 +73,45 @@ export class GameClient {
     const backend = params.get("backend") === "webgl2" ? "webgl2" : "auto";
     const forceMain = params.get("render") === "main";
     const startInHood = params.get("camera") === "hood";
+    const forceMessageState = params.get("state") === "messages";
 
     try {
+      const sim = await SimWorkerClient.create({
+        workerFactory: this.createSimWorker,
+        forceMessageChannel: forceMessageState,
+        callbacks: {
+          onStats: (stats) => {
+            this.latestSimStats = stats;
+            if (!this.disposed) {
+              useGameStore.getState().setSimStats(stats);
+            }
+          },
+          onRenderState: (snapshot) => {
+            this.host?.pushSimRenderState(snapshot);
+          },
+          onError: (message) => {
+            if (this.disposed) {
+              return;
+            }
+            useGameStore.getState().setError(message);
+            this.host?.dispose();
+            this.host = null;
+          },
+        },
+      });
+
+      if (this.disposed) {
+        sim.dispose();
+        return;
+      }
+      this.sim = sim;
+
       const host = await createRenderHost({
         container: this.container,
         tier,
         backend,
         forceMain,
+        stateBuffer: sim.stateBuffer ?? undefined,
         workerFactory: this.createRenderWorker,
         callbacks: {
           onStats: (stats) => {
@@ -87,6 +130,8 @@ export class GameClient {
 
       if (this.disposed) {
         host.dispose();
+        sim.dispose();
+        this.sim = null;
         return;
       }
 
@@ -99,26 +144,37 @@ export class GameClient {
 
       this.installDebugApi(host.readyInfo);
 
-      console.info(
-        "[auto-life] renderer ready",
-        {
-          backend: host.readyInfo.backend,
-          mode: host.readyInfo.mode,
-          tier: host.readyInfo.tier,
-          offscreenCanvas: host.readyInfo.offscreenCanvas,
-          fallbackReason: host.readyInfo.fallbackReason,
-        },
-      );
+      console.info("[auto-life] simulation ready", {
+        channel: sim.readyInfo.channel,
+        tickHz: sim.readyInfo.simTickHz,
+        publishHz: sim.readyInfo.renderStateHz,
+      });
+      console.info("[auto-life] renderer ready", {
+        backend: host.readyInfo.backend,
+        mode: host.readyInfo.mode,
+        tier: host.readyInfo.tier,
+        stateChannel: host.readyInfo.stateChannel,
+        offscreenCanvas: host.readyInfo.offscreenCanvas,
+        fallbackReason: host.readyInfo.fallbackReason,
+      });
     } catch (error) {
       if (this.disposed) {
         return;
       }
       const message =
         error instanceof Error ? error.message : String(error);
-      console.error("[auto-life] renderer failed to start", error);
+      console.error("[auto-life] startup failed", error);
       useGameStore.getState().setError(message);
+      this.sim?.dispose();
+      this.sim = null;
     }
   }
+
+  private readonly createSimWorker = (): Worker =>
+    new Worker(new URL("../workers/sim.worker.ts", import.meta.url), {
+      type: "module",
+      name: "auto-life-sim",
+    });
 
   private readonly createRenderWorker = (): Worker =>
     new Worker(new URL("../workers/render.worker.ts", import.meta.url), {
@@ -143,6 +199,8 @@ export class GameClient {
     this.debugApi = {
       getReadyInfo: () => readyInfo,
       getStats: () => this.latestStats,
+      getSimStats: () => this.latestSimStats,
+      getSimSnapshot: () => this.sim?.getLatestSnapshot() ?? null,
       getCameraMode: () => useGameStore.getState().cameraMode,
     };
     window.__AUTO_LIFE_DEBUG__ = this.debugApi;

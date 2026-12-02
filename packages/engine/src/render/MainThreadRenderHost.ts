@@ -1,6 +1,21 @@
-import { getViewport, removeCanvas, type CreateRenderHostOptions, type RenderHost } from "./RenderHost";
+import type {
+  QualityTier,
+  TimedSimSnapshot,
+} from "@auto-life/shared";
+
+import {
+  getViewport,
+  removeCanvas,
+  type CreateRenderHostOptions,
+  type RenderHost,
+} from "./RenderHost";
 import { createCanvas } from "./RenderHost";
-import { PreviewCarStateSource } from "./previewState";
+import {
+  InterpolatedSimStateSource,
+  MessageSimStateInbox,
+  SharedSimStateInbox,
+  type PushableSimSnapshotInbox,
+} from "./simStateSource";
 import { RenderLoop } from "./RenderLoop";
 import { initSceneRenderer, type SceneRenderer } from "./SceneRenderer";
 import type {
@@ -8,7 +23,6 @@ import type {
   FrameScheduler,
   RenderReadyInfo,
 } from "./types";
-import type { QualityTier } from "@auto-life/shared";
 
 const MAIN_THREAD_SCHEDULER: FrameScheduler = {
   request: (callback) => requestAnimationFrame(callback),
@@ -23,6 +37,7 @@ export class MainThreadRenderHost implements RenderHost {
   private readonly canvas: HTMLCanvasElement;
   private readonly sceneRenderer: SceneRenderer;
   private readonly loop: RenderLoop;
+  private readonly pushInbox: PushableSimSnapshotInbox | null;
   private resizeObserver: ResizeObserver | null = null;
   private disposed = false;
 
@@ -37,9 +52,19 @@ export class MainThreadRenderHost implements RenderHost {
     this.sceneRenderer = sceneRenderer;
     this.readyInfo = readyInfo;
 
+    let inbox: SharedSimStateInbox | MessageSimStateInbox;
+    if (options.stateBuffer !== undefined) {
+      inbox = new SharedSimStateInbox(options.stateBuffer);
+      this.pushInbox = null;
+    } else {
+      const messageInbox = new MessageSimStateInbox();
+      inbox = messageInbox;
+      this.pushInbox = messageInbox;
+    }
+
     this.loop = new RenderLoop({
       sceneRenderer,
-      stateSource: new PreviewCarStateSource(),
+      stateSource: new InterpolatedSimStateSource(inbox),
       scheduler: MAIN_THREAD_SCHEDULER,
       onStats: options.callbacks.onStats,
       onError: options.callbacks.onError,
@@ -62,11 +87,13 @@ export class MainThreadRenderHost implements RenderHost {
         backend: options.backend,
       });
 
+      const stateChannel = options.stateBuffer ? "shared" : "message";
       const readyInfo: RenderReadyInfo = {
         backend: created.backend,
         mode: "main",
         offscreenCanvas: false,
         tier: options.tier,
+        stateChannel,
         quality: created.quality,
         widthCssPx: viewport.widthCssPx,
         heightCssPx: viewport.heightCssPx,
@@ -97,6 +124,10 @@ export class MainThreadRenderHost implements RenderHost {
     if (!this.disposed) {
       this.sceneRenderer.setQuality(tier);
     }
+  }
+
+  pushSimRenderState(snapshot: TimedSimSnapshot): void {
+    this.pushInbox?.push(snapshot);
   }
 
   dispose(): void {

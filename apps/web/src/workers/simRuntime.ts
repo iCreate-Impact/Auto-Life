@@ -1,0 +1,224 @@
+import {
+  DemoVehicleSimulation,
+  SimulationRunner,
+} from "@auto-life/physics";
+import {
+  copySimSnapshot,
+  createTimedSimSnapshot,
+  RENDER_STATE_HZ,
+  SIM_DT_SECONDS,
+  SIM_PROTOCOL_VERSION,
+  SIM_TICK_HZ,
+  SimRenderStateWriter,
+  STORE_UPDATE_HZ,
+  type SimSnapshot,
+  type SimStateChannel,
+  type SimStats,
+  type SimWorkerScope,
+} from "@auto-life/shared";
+
+const WAKE_INTERVAL_MS = Math.max(
+  2,
+  Math.round(1000 / SIM_TICK_HZ / 2),
+);
+const STATS_INTERVAL_MS = 1000 / STORE_UPDATE_HZ;
+
+export function startSimWorker(scope: SimWorkerScope): void {
+  let initialized = false;
+  let running = false;
+  let simulation: DemoVehicleSimulation | null = null;
+  let runner: SimulationRunner | null = null;
+  let writer: SimRenderStateWriter | null = null;
+  let channel: SimStateChannel = "message";
+  let timerHandle: number | null = null;
+
+  let statsWindowStartMs = 0;
+  let windowSteps = 0;
+  let windowPublishes = 0;
+  let windowAdvanceMs = 0;
+  let windowAdvanceMsMax = 0;
+  let stepHzFiltered = 0;
+  let publishHzFiltered = 0;
+
+  const messageSnapshot = createTimedSimSnapshot();
+
+  const publish = (snapshot: SimSnapshot): void => {
+    const publishedAtEpochMs =
+      scope.performance.timeOrigin + scope.performance.now();
+    windowPublishes += 1;
+
+    if (writer) {
+      writer.write(snapshot, publishedAtEpochMs);
+      return;
+    }
+
+    copySimSnapshot(messageSnapshot, snapshot);
+    messageSnapshot.publishedAtEpochMs = publishedAtEpochMs;
+    scope.postMessage({
+      v: SIM_PROTOCOL_VERSION,
+      type: "sim/render-state",
+      snapshot: messageSnapshot,
+    });
+  };
+
+  const publishStats = (nowMs: number): void => {
+    if (!simulation || !runner) {
+      return;
+    }
+    const windowSeconds = (nowMs - statsWindowStartMs) / 1000;
+    const instantStepHz =
+      windowSeconds > 0 ? windowSteps / windowSeconds : 0;
+    const instantPublishHz =
+      windowSeconds > 0 ? windowPublishes / windowSeconds : 0;
+    stepHzFiltered =
+      stepHzFiltered === 0
+        ? instantStepHz
+        : stepHzFiltered * 0.85 + instantStepHz * 0.15;
+    publishHzFiltered =
+      publishHzFiltered === 0
+        ? instantPublishHz
+        : publishHzFiltered * 0.85 + instantPublishHz * 0.15;
+
+    const stats: SimStats = {
+      tick: simulation.tick,
+      simTimeSeconds: simulation.simTimeSeconds,
+      stepHz: stepHzFiltered,
+      publishHz: publishHzFiltered,
+      stepMsAvg: windowSteps > 0 ? windowAdvanceMs / windowSteps : 0,
+      stepBatchMsMax: windowAdvanceMsMax,
+      droppedSeconds: runner.droppedSeconds,
+      channel,
+    };
+    scope.postMessage({
+      v: SIM_PROTOCOL_VERSION,
+      type: "sim/stats",
+      stats,
+    });
+
+    statsWindowStartMs = nowMs;
+    windowSteps = 0;
+    windowPublishes = 0;
+    windowAdvanceMs = 0;
+    windowAdvanceMsMax = 0;
+  };
+
+  const pump = (): void => {
+    if (!running) {
+      return;
+    }
+    timerHandle = null;
+
+    const nowMs = scope.performance.now();
+    const advanceStartMs = scope.performance.now();
+    try {
+      const report = runner?.advance(nowMs / 1000);
+      const advanceMs = scope.performance.now() - advanceStartMs;
+      if (report && report.steps > 0) {
+        windowSteps += report.steps;
+        windowAdvanceMs += advanceMs;
+        windowAdvanceMsMax = Math.max(windowAdvanceMsMax, advanceMs);
+      }
+      if (nowMs - statsWindowStartMs >= STATS_INTERVAL_MS) {
+        publishStats(nowMs);
+      }
+    } catch (error) {
+      fail(toErrorMessage(error));
+      return;
+    }
+
+    scheduleNext();
+  };
+
+  const scheduleNext = (): void => {
+    if (!running) {
+      return;
+    }
+    timerHandle = scope.setTimeout(pump, WAKE_INTERVAL_MS);
+  };
+
+  const fail = (message: string): void => {
+    running = false;
+    if (timerHandle !== null) {
+      scope.clearTimeout(timerHandle);
+      timerHandle = null;
+    }
+    scope.postMessage({
+      v: SIM_PROTOCOL_VERSION,
+      type: "sim/error",
+      message,
+      fatal: true,
+    });
+  };
+
+  const initialize = (stateBuffer: SharedArrayBuffer | null): void => {
+    if (initialized) {
+      return;
+    }
+
+    try {
+      channel = stateBuffer ? "shared" : "message";
+      writer = stateBuffer ? new SimRenderStateWriter(stateBuffer) : null;
+
+      simulation = new DemoVehicleSimulation();
+      runner = new SimulationRunner({
+        simulation,
+        publishEveryTicks: SIM_TICK_HZ / RENDER_STATE_HZ,
+        onPublish: publish,
+      });
+
+      initialized = true;
+      running = true;
+      statsWindowStartMs = scope.performance.now();
+
+      scope.postMessage({
+        v: SIM_PROTOCOL_VERSION,
+        type: "sim/ready",
+        info: {
+          channel,
+          simTickHz: SIM_TICK_HZ,
+          renderStateHz: RENDER_STATE_HZ,
+          stepSeconds: SIM_DT_SECONDS,
+        },
+      });
+      scheduleNext();
+    } catch (error) {
+      fail(toErrorMessage(error));
+    }
+  };
+
+  const dispose = (): void => {
+    running = false;
+    if (timerHandle !== null) {
+      scope.clearTimeout(timerHandle);
+      timerHandle = null;
+    }
+    simulation = null;
+    runner = null;
+    writer = null;
+    scope.close?.();
+  };
+
+  scope.onmessage = (event): void => {
+    const message = event.data;
+    if (message.v !== SIM_PROTOCOL_VERSION) {
+      return;
+    }
+    switch (message.type) {
+      case "sim/init": {
+        initialize(message.stateBuffer);
+        break;
+      }
+      case "sim/dispose": {
+        dispose();
+        break;
+      }
+      default: {
+        break;
+      }
+    }
+  };
+}
+
+function toErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

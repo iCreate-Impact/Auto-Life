@@ -1,4 +1,7 @@
-import type { QualityTier } from "@auto-life/shared";
+import type {
+  QualityTier,
+  TimedSimSnapshot,
+} from "@auto-life/shared";
 
 import type {
   BackendPreference,
@@ -12,6 +15,7 @@ export interface RenderHost {
   readonly readyInfo: RenderReadyInfo;
   setCameraMode(mode: CameraMode): void;
   setQuality(tier: QualityTier): void;
+  pushSimRenderState(snapshot: TimedSimSnapshot): void;
   dispose(): void;
 }
 
@@ -28,6 +32,8 @@ export interface CreateRenderHostOptions {
   workerFactory?: () => Worker;
   callbacks: RenderHostCallbacks;
   fallbackReason?: string;
+  /** When present, both hosts read snapshots directly from this ring. */
+  stateBuffer?: SharedArrayBuffer;
 }
 
 export interface Viewport {

@@ -2,8 +2,8 @@ import type { NextConfig } from "next";
 
 /**
  * COOP/COEP make the page cross-origin isolated, which enables
- * SharedArrayBuffer for the render-state channel. The engine falls back to
- * transferable ArrayBuffers when isolation is unavailable.
+ * SharedArrayBuffer for the render-state channel. The simulation falls back to
+ * postMessage snapshots when isolation is unavailable.
  */
 const nextConfig: NextConfig = {
   devIndicators: false,

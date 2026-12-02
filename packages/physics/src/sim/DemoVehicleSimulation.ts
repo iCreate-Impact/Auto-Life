@@ -1,6 +1,5 @@
 import {
   CAR_SPAWN,
-  createSimSnapshot,
   SIM_DT_SECONDS,
   type SimSnapshot,
 } from "@auto-life/shared";

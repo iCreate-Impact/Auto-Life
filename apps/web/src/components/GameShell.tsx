@@ -12,7 +12,10 @@ export default function GameShell() {
   const backend = useGameStore((state) => state.backend);
   const renderMode = useGameStore((state) => state.renderMode);
   const tier = useGameStore((state) => state.tier);
+  const stateChannel = useGameStore((state) => state.stateChannel);
   const cameraMode = useGameStore((state) => state.cameraMode);
+  const stats = useGameStore((state) => state.stats);
+  const simStats = useGameStore((state) => state.simStats);
   const error = useGameStore((state) => state.error);
 
   useEffect(() => {
@@ -38,8 +41,18 @@ export default function GameShell() {
             <span className="game-hud-sep" />
             <span>{tier ?? "quality"}</span>
             <span className="game-hud-sep" />
+            <span>{stateChannel ?? "state"}</span>
+            <span className="game-hud-sep" />
+            <span>
+              {simStats ? `${simStats.stepHz.toFixed(0)} Hz sim` : "sim"}
+            </span>
+            <span className="game-hud-sep" />
+            <span>
+              {stats ? `${stats.stateAgeMs.toFixed(0)} ms age` : "age"}
+            </span>
+            <span className="game-hud-sep" />
             <span>C · {cameraMode}</span>
-            <span className="game-hud-preview">preview</span>
+            <span className="game-hud-preview">chunk 3</span>
           </div>
           <Link className="game-exit" href="/">
             Exit
@@ -50,11 +63,11 @@ export default function GameShell() {
       {phase === "booting" ? (
         <div className="game-boot">
           <section className="game-boot-card">
-            <p className="eyebrow">Phase 0 / Chunk 2</p>
-            <h1>Starting renderer</h1>
+            <p className="eyebrow">Phase 0 / Chunk 3</p>
+            <h1>Starting simulation</h1>
             <p className="lede">
-              Detecting WebGPU, transferring the canvas to the render worker,
-              and building the test track.
+              Booting the fixed 120 Hz physics worker and connecting its
+              render-state channel before the scene comes online.
             </p>
           </section>
         </div>

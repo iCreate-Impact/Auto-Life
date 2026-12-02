@@ -10,7 +10,10 @@ import {
   type CreateRenderHostOptions,
   type RenderHost,
 } from "./RenderHost";
-import type { QualityTier } from "@auto-life/shared";
+import type {
+  QualityTier,
+  TimedSimSnapshot,
+} from "@auto-life/shared";
 
 import type {
   CameraMode,
@@ -87,6 +90,21 @@ export class WorkerRenderHost implements RenderHost {
     } satisfies MainToRenderMessage);
   }
 
+  pushSimRenderState(snapshot: TimedSimSnapshot): void {
+    if (
+      !this.ready ||
+      this.disposed ||
+      this.options.stateBuffer !== undefined
+    ) {
+      return;
+    }
+    this.worker.postMessage({
+      v: RENDER_PROTOCOL_VERSION,
+      type: "render/state",
+      snapshot,
+    } satisfies MainToRenderMessage);
+  }
+
   dispose(): void {
     if (this.disposed) {
       return;
@@ -155,6 +173,7 @@ export class WorkerRenderHost implements RenderHost {
         dpr: viewport.dpr,
         tier: this.options.tier,
         backend: this.options.backend,
+        stateBuffer: this.options.stateBuffer,
       } satisfies MainToRenderMessage,
       [offscreen],
     );

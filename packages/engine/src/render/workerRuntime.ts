@@ -1,4 +1,8 @@
-import { PreviewCarStateSource } from "./previewState";
+import {
+  InterpolatedSimStateSource,
+  MessageSimStateInbox,
+  SharedSimStateInbox,
+} from "./simStateSource";
 import {
   RENDER_PROTOCOL_VERSION,
   type MainToRenderMessage,
@@ -16,13 +20,11 @@ import type {
 
 export type { RenderWorkerScope } from "./protocol";
 
-/**
- * Worker entry. The simulation state channel (SAB or transferable buffer)
- * replaces PreviewCarStateSource in chunk 3.
- */
 export function startRenderWorker(scope: RenderWorkerScope): void {
   let sceneRenderer: SceneRenderer | null = null;
   let loop: RenderLoop | null = null;
+  let messageInbox: MessageSimStateInbox | null = null;
+  let stateChannel: "shared" | "message" = "message";
   let starting = false;
 
   const handleMessage = async (
@@ -45,34 +47,24 @@ export function startRenderWorker(scope: RenderWorkerScope): void {
             backend: message.backend,
           });
           sceneRenderer = result.sceneRenderer;
+          stateChannel = message.stateBuffer ? "shared" : "message";
 
-          loop = new RenderLoop({
-            sceneRenderer,
-            stateSource: new PreviewCarStateSource(),
-            scheduler: createScheduler(scope),
-            onStats: (stats) => {
-              scope.postMessage({
-                v: RENDER_PROTOCOL_VERSION,
-                type: "render/stats",
-                stats,
-              });
-            },
-            onError: (messageText) => {
-              scope.postMessage({
-                v: RENDER_PROTOCOL_VERSION,
-                type: "render/error",
-                message: messageText,
-                fatal: true,
-              });
-              loop?.stop();
-            },
-          });
+          if (message.stateBuffer) {
+            const inbox = new SharedSimStateInbox(message.stateBuffer);
+            messageInbox = null;
+            loop = createLoop(sceneRenderer, inbox, scope, stateChannel);
+          } else {
+            const inbox = new MessageSimStateInbox();
+            messageInbox = inbox;
+            loop = createLoop(sceneRenderer, inbox, scope, stateChannel);
+          }
 
           const info: RenderReadyInfo = {
             backend: result.backend,
             mode: "worker",
             offscreenCanvas: true,
             tier: message.tier,
+            stateChannel,
             quality: result.quality,
             widthCssPx: message.widthCssPx,
             heightCssPx: message.heightCssPx,
@@ -110,9 +102,14 @@ export function startRenderWorker(scope: RenderWorkerScope): void {
         sceneRenderer?.setCameraMode(message.mode);
         break;
       }
+      case "render/state": {
+        messageInbox?.push(message.snapshot);
+        break;
+      }
       case "render/dispose": {
         loop?.stop();
         loop = null;
+        messageInbox = null;
         if (sceneRenderer) {
           await sceneRenderer.dispose();
           sceneRenderer = null;
@@ -129,6 +126,34 @@ export function startRenderWorker(scope: RenderWorkerScope): void {
   scope.onmessage = (event): void => {
     void handleMessage(event.data);
   };
+}
+
+function createLoop(
+  sceneRenderer: SceneRenderer,
+  inbox: SharedSimStateInbox | MessageSimStateInbox,
+  scope: RenderWorkerScope,
+  stateChannel: "shared" | "message",
+): RenderLoop {
+  return new RenderLoop({
+    sceneRenderer,
+    stateSource: new InterpolatedSimStateSource(inbox),
+    scheduler: createScheduler(scope),
+    onStats: (stats) => {
+      scope.postMessage({
+        v: RENDER_PROTOCOL_VERSION,
+        type: "render/stats",
+        stats,
+      });
+    },
+    onError: (messageText) => {
+      scope.postMessage({
+        v: RENDER_PROTOCOL_VERSION,
+        type: "render/error",
+        message: `${messageText} (${stateChannel} state channel)`,
+        fatal: true,
+      });
+    },
+  });
 }
 
 function createScheduler(scope: RenderWorkerScope): FrameScheduler {

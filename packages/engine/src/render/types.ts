@@ -1,4 +1,7 @@
-import type { QualityTier } from "@auto-life/shared";
+import type {
+  QualityTier,
+  SimStateChannel,
+} from "@auto-life/shared";
 
 export type RenderBackend = "webgpu" | "webgl2";
 export type RenderMode = "worker" | "main";
@@ -32,6 +35,7 @@ export interface RenderReadyInfo {
   mode: RenderMode;
   offscreenCanvas: boolean;
   tier: QualityTier;
+  stateChannel: SimStateChannel;
   quality: QualitySettings;
   widthCssPx: number;
   heightCssPx: number;
@@ -53,8 +57,18 @@ export interface CarRenderState {
   wheels: WheelRenderState[];
 }
 
+export interface CarStateTiming {
+  /** Age of the newest snapshot that had arrived when the frame was sampled. */
+  latestStateAgeMs: number;
+  /** Age of the interpolated state actually rendered this frame. */
+  displayedStateAgeMs: number;
+}
+
 export interface CarRenderStateSource {
-  sample(elapsedSeconds: number, out: CarRenderState): void;
+  sample(
+    elapsedSeconds: number,
+    out: CarRenderState,
+  ): CarStateTiming | null;
 }
 
 export interface FrameScheduler {

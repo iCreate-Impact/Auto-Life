@@ -10,6 +10,7 @@ export type {
   CameraMode,
   CarRenderState,
   CarRenderStateSource,
+  CarStateTiming,
   QualitySettings,
   RenderBackend,
   RenderMode,

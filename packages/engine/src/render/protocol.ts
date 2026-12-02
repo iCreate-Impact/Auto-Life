@@ -1,4 +1,7 @@
-import type { QualityTier } from "@auto-life/shared";
+import type {
+  QualityTier,
+  TimedSimSnapshot,
+} from "@auto-life/shared";
 
 import type {
   BackendPreference,
@@ -18,6 +21,7 @@ export interface RenderInitMessage {
   dpr: number;
   tier: QualityTier;
   backend: BackendPreference;
+  stateBuffer?: SharedArrayBuffer;
 }
 
 export interface RenderResizeMessage {
@@ -40,6 +44,12 @@ export interface RenderCameraMessage {
   mode: CameraMode;
 }
 
+export interface RenderStateMessage {
+  v: typeof RENDER_PROTOCOL_VERSION;
+  type: "render/state";
+  snapshot: TimedSimSnapshot;
+}
+
 export interface RenderDisposeMessage {
   v: typeof RENDER_PROTOCOL_VERSION;
   type: "render/dispose";
@@ -50,6 +60,7 @@ export type MainToRenderMessage =
   | RenderResizeMessage
   | RenderQualityMessage
   | RenderCameraMessage
+  | RenderStateMessage
   | RenderDisposeMessage;
 
 export interface RenderReadyMessage {

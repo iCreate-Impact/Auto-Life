@@ -19,7 +19,6 @@ const DEFAULT_MAX_CATCH_UP_SECONDS = 0.25;
  */
 export class SimulationRunner {
   droppedSeconds = 0;
-  catchUpEvents = 0;
 
   private readonly simulation: SimulationRunnerOptions["simulation"];
   private readonly publishEveryTicks: number;
@@ -109,9 +108,6 @@ export class SimulationRunner {
 
     if (this.accumulatorSeconds < 0) {
       this.accumulatorSeconds = 0;
-    }
-    if (steps > 1) {
-      this.catchUpEvents += 1;
     }
 
     this.report.steps = steps;

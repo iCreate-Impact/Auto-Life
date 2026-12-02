@@ -1,4 +1,6 @@
-import { createCarRenderState } from "./previewState";
+import { STORE_UPDATE_HZ } from "@auto-life/shared";
+
+import { createCarRenderState } from "./carRenderState";
 import type { SceneRenderer } from "./SceneRenderer";
 import { RollingWindow } from "./stats";
 import type {
@@ -8,9 +10,10 @@ import type {
   RenderStats,
 } from "./types";
 
-const STATS_INTERVAL_MS = 500;
+const STATS_INTERVAL_MS = 1000 / STORE_UPDATE_HZ;
 const MAX_FRAME_DELTA_S = 0.1;
 const STATS_WINDOW_FRAMES = 240;
+const STATE_AGE_WINDOW_FRAMES = 240;
 
 export interface RenderLoopOptions {
   sceneRenderer: SceneRenderer;
@@ -24,6 +27,9 @@ export class RenderLoop {
   private readonly state: CarRenderState = createCarRenderState();
   private readonly frameWindow = new RollingWindow(STATS_WINDOW_FRAMES);
   private readonly renderWindow = new RollingWindow(STATS_WINDOW_FRAMES);
+  private readonly stateAgeWindow = new RollingWindow(
+    STATE_AGE_WINDOW_FRAMES,
+  );
 
   private running = false;
   private frameHandle: number | null = null;
@@ -44,6 +50,7 @@ export class RenderLoop {
     this.elapsedSeconds = 0;
     this.frameWindow.reset();
     this.renderWindow.reset();
+    this.stateAgeWindow.reset();
     this.scheduleNextFrame();
   }
 
@@ -77,7 +84,10 @@ export class RenderLoop {
     this.elapsedSeconds += dtSeconds;
 
     try {
-      this.options.stateSource.sample(this.elapsedSeconds, this.state);
+      const timing = this.options.stateSource.sample(
+        this.elapsedSeconds,
+        this.state,
+      );
       this.options.sceneRenderer.update(this.state, dtSeconds);
 
       const renderStartMs = performance.now();
@@ -87,6 +97,9 @@ export class RenderLoop {
       if (dtSeconds > 0) {
         this.frameWindow.push(dtSeconds * 1000);
         this.renderWindow.push(renderMs);
+      }
+      if (timing) {
+        this.stateAgeWindow.push(timing.displayedStateAgeMs);
       }
 
       if (this.lastStatsTimeMs === 0) {
@@ -114,7 +127,7 @@ export class RenderLoop {
       renderMsAvg: this.renderWindow.average(),
       drawCalls: frameInfo.drawCalls,
       triangles: frameInfo.triangles,
-      stateAgeMs: 0,
+      stateAgeMs: this.stateAgeWindow.average(),
       widthPx: frameInfo.widthPx,
       heightPx: frameInfo.heightPx,
       renderScale: frameInfo.renderScale,
