@@ -24,6 +24,25 @@ pnpm lint
 pnpm test
 ```
 
+## Try the renderer spike
+
+```bash
+pnpm dev
+# open http://localhost:3000/play
+```
+
+The car currently follows a temporary orbit so the renderer can be exercised
+before the simulation worker exists. Press `C` to toggle the chase and hood
+cameras. Renderer test switches:
+
+- `?backend=webgl2` forces the WebGL2 backend.
+- `?render=main` forces the main-thread renderer instead of the worker.
+- `?tier=low|medium|high` overrides the initial quality tier.
+- `?camera=hood` starts in the hood camera.
+
+The renderer worker uses `OffscreenCanvas` and automatically falls back to the
+main thread if the worker cannot start. WebGPU falls back to WebGL2.
+
 ## Workspace
 
 ```text
@@ -36,5 +55,9 @@ packages/shared   types, constants, schemas, thread protocol
 ## Status
 
 Chunk 1: monorepo scaffold, strict TypeScript, client-only game route, and
-COOP/COEP headers for SharedArrayBuffer. Renderer, simulation, controls, debug
-overlay, and the Phase 0 report follow in later chunks.
+COOP/COEP headers for SharedArrayBuffer.
+
+Chunk 2: WebGPU/WebGL2 scene renderer in an `OffscreenCanvas` worker, with a
+main-thread fallback, checker ground, static obstacles, placeholder car,
+chase/hood cameras, sky and shadows, plus initial quality tiers. Simulation,
+controls, debug overlay, replay, and the Phase 0 report follow in later chunks.

@@ -145,3 +145,125 @@ h1 {
   color: var(--muted);
   line-height: 1.6;
 }
+
+/* Full-screen game shell. The canvas is owned by the engine, not React. */
+.game-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #9fb9d4;
+}
+
+.game-canvas-host {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.game-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+.game-hud {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(6, 10, 14, 0.64);
+  padding: 0.5rem 0.8rem;
+  color: rgba(237, 242, 247, 0.85);
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  pointer-events: none;
+  backdrop-filter: blur(10px);
+}
+
+.game-hud-dot {
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 0.7rem rgba(232, 255, 89, 0.7);
+}
+
+.game-hud-sep {
+  width: 1px;
+  height: 0.7rem;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.game-hud-preview {
+  border-radius: 999px;
+  background: rgba(232, 255, 89, 0.14);
+  padding: 0.12rem 0.38rem;
+  color: var(--accent);
+}
+
+.game-exit {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  z-index: 4;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(6, 10, 14, 0.64);
+  padding: 0.5rem 0.9rem;
+  color: rgba(237, 242, 247, 0.85);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+  text-transform: uppercase;
+  backdrop-filter: blur(10px);
+}
+
+.game-boot,
+.game-error {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+}
+
+.game-boot {
+  background:
+    radial-gradient(circle at 70% 5%, rgba(48, 70, 96, 0.38), transparent 42rem),
+    linear-gradient(160deg, #0a0d11 0%, #080a0d 55%, #050608 100%);
+}
+
+.game-error {
+  background: rgba(4, 6, 8, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.game-boot-card {
+  width: min(34rem, 100%);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--panel);
+  padding: clamp(1.5rem, 4vw, 2.5rem);
+  box-shadow: 0 2rem 6rem rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(14px);
+}
+
+.game-boot-card h1 {
+  font-size: clamp(1.9rem, 4vw, 2.8rem);
+}
+
+.game-boot-card .lede {
+  margin-bottom: 0;
+}

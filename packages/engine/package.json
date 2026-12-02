@@ -7,6 +7,10 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./render-worker": {
+      "types": "./src/render/workerRuntime.ts",
+      "default": "./src/render/workerRuntime.ts"
     }
   },
   "scripts": {

@@ -1,0 +1,88 @@
+import type { TimedSimSnapshot } from "./simState";
+
+export const SIM_PROTOCOL_VERSION = 1;
+
+export type SimStateChannel = "shared" | "message";
+
+export interface SimReadyInfo {
+  channel: SimStateChannel;
+  simTickHz: number;
+  renderStateHz: number;
+  stepSeconds: number;
+}
+
+export interface SimStats {
+  tick: number;
+  simTimeSeconds: number;
+  /** Measured simulation ticks per wall-clock second. */
+  stepHz: number;
+  /** Measured render-state publications per wall-clock second. */
+  publishHz: number;
+  /** Mean wall-clock time spent advancing simulation steps. */
+  stepMsAvg: number;
+  /** Worst single advance call in the latest stats window. */
+  stepBatchMsMax: number;
+  /** Cumulative wall-clock time dropped by the catch-up cap. */
+  droppedSeconds: number;
+  channel: SimStateChannel;
+}
+
+export interface SimInitMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/init";
+  stateBuffer: SharedArrayBuffer | null;
+}
+
+export interface SimDisposeMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/dispose";
+}
+
+export type MainToSimMessage = SimInitMessage | SimDisposeMessage;
+
+export interface SimReadyMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/ready";
+  info: SimReadyInfo;
+}
+
+export interface SimStatsMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/stats";
+  stats: SimStats;
+}
+
+export interface SimRenderStateMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/render-state";
+  snapshot: TimedSimSnapshot;
+}
+
+export interface SimErrorMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/error";
+  message: string;
+  fatal: boolean;
+}
+
+export type SimToMainMessage =
+  | SimReadyMessage
+  | SimStatsMessage
+  | SimRenderStateMessage
+  | SimErrorMessage;
+
+/**
+ * Minimal worker-global contract. Kept local so the simulation package does
+ * not depend on DOM or WebWorker libraries.
+ */
+export interface SimWorkerScope {
+  onmessage: ((event: { data: MainToSimMessage }) => void) | null;
+  postMessage(message: SimToMainMessage): void;
+  performance: {
+    now(): number;
+    timeOrigin: number;
+  };
+  setTimeout(handler: () => void, timeout?: number): number;
+  clearTimeout(handle: number): void;
+  close?: () => void;
+}

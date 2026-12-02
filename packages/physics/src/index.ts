@@ -1,3 +1,7 @@
-// Vehicle simulation exports land in chunk 3 (sim worker + fixed loop) and
-// chunk 4 (Rapier chassis, suspension, tire model, drivetrain).
-export {};
+export { DemoVehicleSimulation } from "./sim/DemoVehicleSimulation";
+export { SimulationRunner } from "./sim/SimulationRunner";
+export type {
+  Simulation,
+  SimulationRunnerOptions,
+  StepReport,
+} from "./sim/types";

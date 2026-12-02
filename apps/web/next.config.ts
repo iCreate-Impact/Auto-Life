@@ -6,6 +6,7 @@ import type { NextConfig } from "next";
  * transferable ArrayBuffers when isolation is unavailable.
  */
 const nextConfig: NextConfig = {
+  devIndicators: false,
   reactStrictMode: true,
   agentRules: false,
   experimental: {

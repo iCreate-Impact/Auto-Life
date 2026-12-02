@@ -1,0 +1,63 @@
+import type { QualityTier } from "@auto-life/shared";
+
+export type RenderBackend = "webgpu" | "webgl2";
+export type RenderMode = "worker" | "main";
+export type BackendPreference = "auto" | "webgl2";
+export type CameraMode = "chase" | "hood";
+
+export interface QualitySettings {
+  readonly tier: QualityTier;
+  readonly resolutionScale: number;
+  readonly shadows: boolean;
+  readonly shadowMapSize: number;
+  readonly viewDistanceM: number;
+}
+
+export interface RenderStats {
+  fps: number;
+  frameMsAvg: number;
+  frameMsP95: number;
+  frameMsMax: number;
+  renderMsAvg: number;
+  drawCalls: number;
+  triangles: number;
+  stateAgeMs: number;
+  widthPx: number;
+  heightPx: number;
+  renderScale: number;
+}
+
+export interface RenderReadyInfo {
+  backend: RenderBackend;
+  mode: RenderMode;
+  offscreenCanvas: boolean;
+  tier: QualityTier;
+  quality: QualitySettings;
+  widthCssPx: number;
+  heightCssPx: number;
+  fallbackReason?: string;
+}
+
+export interface WheelRenderState {
+  spinRad: number;
+  steerRad: number;
+  suspensionCompressionM: number;
+  contact: boolean;
+}
+
+export interface CarRenderState {
+  position: [number, number, number];
+  quaternion: [number, number, number, number];
+  linearVelocity: [number, number, number];
+  speedMs: number;
+  wheels: WheelRenderState[];
+}
+
+export interface CarRenderStateSource {
+  sample(elapsedSeconds: number, out: CarRenderState): void;
+}
+
+export interface FrameScheduler {
+  request(callback: (timeMs: number) => void): number;
+  cancel(handle: number): void;
+}

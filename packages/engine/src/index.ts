@@ -1,2 +1,19 @@
-// Renderer, input, and loop exports land in chunks 2, 3, and 5.
-export {};
+export { createRenderHost } from "./render/createRenderHost";
+export { detectInitialQualityTier, isQualityTier } from "./render/quality";
+export type {
+  CreateRenderHostOptions,
+  RenderHost,
+  RenderHostCallbacks,
+} from "./render/RenderHost";
+export type {
+  BackendPreference,
+  CameraMode,
+  CarRenderState,
+  CarRenderStateSource,
+  QualitySettings,
+  RenderBackend,
+  RenderMode,
+  RenderReadyInfo,
+  RenderStats,
+  WheelRenderState,
+} from "./render/types";
