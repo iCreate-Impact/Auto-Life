@@ -10,7 +10,7 @@ driving simulation and Three.js renderer run in Web Workers.
 ## Requirements
 
 - Node.js 22+
-- pnpm 10+ (Corepack recommended)
+- pnpm 9.15+ (Corepack; this repo pins 9.15.4)
 - A browser with WebGPU for the primary path; WebGL2 is an automatic fallback
 
 ## Commands
