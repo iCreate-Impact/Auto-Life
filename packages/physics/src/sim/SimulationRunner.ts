@@ -54,7 +54,7 @@ export class SimulationRunner {
     this.maxCatchUpSeconds = maxCatchUpSeconds;
     this.maxStepsPerAdvance = Math.max(
       1,
-      Math.ceil(maxCatchUpSeconds / SIM_DT_SECONDS),
+      Math.floor(maxCatchUpSeconds / SIM_DT_SECONDS),
     );
   }
 
