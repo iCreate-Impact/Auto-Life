@@ -1,5 +1,6 @@
 import {
   hashVehicleDeterministicState,
+  PROTOTYPE_CAR_DEFINITION,
   sanitizeInputFrame,
   type SimReplayRecording,
 } from "@auto-life/shared";
@@ -17,7 +18,7 @@ describe("input replay", () => {
   it("replays one input per tick to a byte-identical final state", () => {
     const simulation = new RapierVehicleSimulation();
     const recorder = new InputRecorder();
-    recorder.start(simulation, simulation.getCarId());
+    recorder.start(simulation, PROTOTYPE_CAR_DEFINITION);
 
     for (let tick = 1; tick <= 360; tick += 1) {
       const input = sanitizeInputFrame(
@@ -57,7 +58,7 @@ describe("input replay", () => {
   it("rejects a recording with a missing tick", () => {
     const simulation = new RapierVehicleSimulation();
     const recorder = new InputRecorder();
-    recorder.start(simulation, simulation.getCarId());
+    recorder.start(simulation, PROTOTYPE_CAR_DEFINITION);
     for (let tick = 1; tick <= 10; tick += 1) {
       const input = sanitizeInputFrame({ throttle: 0.2 }, tick);
       simulation.setInput(input);

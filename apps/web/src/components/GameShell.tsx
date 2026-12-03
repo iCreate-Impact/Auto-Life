@@ -66,7 +66,7 @@ export default function GameShell() {
                 <span className="game-rec">REC</span>
               </>
             ) : null}
-            <span className="game-hud-preview">chunk 7</span>
+            <span className="game-hud-preview">phase 0</span>
           </div>
           <div className="game-controls" aria-hidden="true">
             <span><b>W/S</b> throttle/brake</span>

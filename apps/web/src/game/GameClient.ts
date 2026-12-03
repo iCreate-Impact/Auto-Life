@@ -40,6 +40,7 @@ export interface AutoLifeDebugApi {
   startRecording: () => void;
   stopRecording: () => void;
   replayLastRecording: () => void;
+  replayRecordingJson: (json: string) => void;
   getLastRecording: () => SimReplayRecording | null;
   getLastReplayResult: () => SimReplayResult | null;
 }
@@ -323,6 +324,12 @@ export class GameClient {
           this.sim?.replay(this.latestRecording);
         }
       },
+      replayRecordingJson: (json) => {
+        // JSON import is a debug/verification path; the worker validates the
+        // replay schema before stepping a fresh simulation.
+        this.latestRecording = JSON.parse(json) as SimReplayRecording;
+        this.sim?.replay(this.latestRecording);
+      },
       getLastRecording: () => this.latestRecording,
       getLastReplayResult: () =>
         useGameStore.getState().lastReplayResult,
@@ -338,7 +345,7 @@ function downloadRecording(recording: SimReplayRecording): void {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `auto-life-replay-${recording.frames.length}-ticks.json`;
+  anchor.download = `auto-life-replay-${recording.car.id}-${recording.frames.length}-ticks.json`;
   anchor.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }

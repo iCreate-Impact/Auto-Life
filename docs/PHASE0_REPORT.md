@@ -1,8 +1,9 @@
-# Phase 0 Report (work in progress)
+# Phase 0 Report
 
-This report is being filled in as the Phase 0 chunks land. It is not the final
-Phase 0 sign-off; chunk 8 owns the 30-second backend runs and the finished
-measurement table.
+Phase 0 is an architecture spike, not a content milestone. This report records
+what was built, what was measured on the development machine, and what remains
+unverified. The one gate that automated tests cannot replace is the human feel
+review of the car.
 
 ## Current status
 
@@ -23,7 +24,14 @@ measurement table.
   quality tiers, initial-tier detection, and the adaptive resolution scaler are
   implemented. The scaler was proven by CPU-throttling main-thread rendering,
   not by forcing GPU load in the render worker.
-- Chunks 7-8: not started.
+- Chunk 7: deterministic input recording and replay are implemented. A
+  recording embeds the car definition, tick-0 state, one effective `InputFrame`
+  per fixed tick, final state, and hash. The worker and Vitest use the same
+  replay path. Playback is currently a headless verification pass; visual ghost
+  playback is Phase 1 work.
+- Chunk 8: 30-second WebGPU and WebGL2 runs are complete, the README has the
+  setup, controls, and architecture diagram, and this report replaces the
+  in-progress notes. The human feel review is still pending.
 
 ## Controls
 
@@ -38,40 +46,65 @@ measurement table.
 | F4 | Assists on/off (default on) |
 | F5 | Tire force vectors in the 3D view |
 | C | Chase / hood camera |
+| R | Start / stop recording (resets the car to spawn on start) |
+| P | Replay the latest recording |
 
 Standard-mapping gamepad: left stick steers, right trigger throttles, left
 trigger brakes, A handbrake, LB/RB shift down/up.
 
 ## Verified numbers
 
-Measured in the visible Edge/Chromium session at `http://localhost:3000/play`
-with the WebGPU worker renderer, high quality tier, 1280x800 CSS viewport:
+### 30-second runs
 
-| Metric | Observed |
-|---|---|
-| Simulation rate | 119.5-120.7 Hz |
-| Render-state rate | 59.7-60.6 Hz |
-| Render frame time | ~1.4-1.6 ms average |
-| Render FPS | ~60.0 |
-| Physics step (worker, `SimulationRunner.advance`) | ~0.12-0.18 ms average |
-| Worst measured advance batch | ~0.21 ms steady |
-| Sim-to-render state age | ~16.7 ms |
-| Dropped time | 0 s |
-| Draw calls | 68 high, 35 low, 84 with F5 arrows |
-| Triangles | 2,511 high, 1,731 low |
-| Resolution scale | 1.00 high, 0.90 medium, 0.70 low |
-| JS heap | ~23-33 MB during the session |
+Machine: Windows 11 Pro 26100, Intel Core i7-6700 (4C/8T), NVIDIA Quadro
+K2200 4 GB, Edge 158.0.4370.45. This is an older desktop, not a mid-range
+laptop. Both runs used the visible browser, worker renderer, high quality tier,
+1280x800 CSS viewport, SharedArrayBuffer state channel, and 3 seconds of warmup.
 
-The measured physics cost is well below the Phase 0 1 ms budget on this
-machine. The mid-range-laptop claim is still an extrapolation because only one
-machine has been measured.
+Each run held W+A for 30 seconds, producing a steady approximately 8.1 m/s
+skidpad circle. The page sampled the debug API once per second for 30 samples.
+Values below are means over those samples unless marked otherwise. The frame
+p95 figure is the mean of the once-per-second p95 windows, not a percentile of
+every raw frame in the 30-second run.
 
-Adaptive resolution was tested by moving rendering to the main thread
-(`?render=main`) and applying CDP 6x CPU throttling. The effective scale fell
-from 1.00 to ~0.85 while frames averaged ~34 ms, then recovered toward 0.95
-after the throttle was released. The worker renderer cannot be throttled the
-same way by CDP, so that specific load path is covered by unit tests and the
-main-thread integration run rather than a real worker GPU-load test.
+| Metric | WebGPU | WebGL2 |
+|---|---|---|
+| Mean FPS (minimum sample) | 59.998 (59.995) | 59.998 (59.994) |
+| Frame avg | 16.667 ms | 16.667 ms |
+| Frame p95 | 16.82 ms | 16.83 ms |
+| Worst frame in any 1 s window | 16.97 ms | 16.99 ms |
+| Render avg (worker-reported) | 1.52 ms | 1.71 ms |
+| Sim-to-render state age | 16.67 ms | 16.67 ms |
+| Sim ticks / published states | 119.98 / 60.03 Hz | 119.94 / 59.97 Hz |
+| Physics step avg / worst | 0.154 / 0.420 ms | 0.181 / 0.555 ms |
+| Draw calls | 64-68 | 65-68 |
+| Triangles | 2,463-2,511 | 2,475-2,511 |
+| Resolution / scale | 1280x800 @ 1.00 | 1280x800 @ 1.00 |
+| Main-thread JS heap | 21-45 MiB | 21-46 MiB |
+| Dropped simulation time | 0 s | 0 s |
+
+Both backends were vsync-pinned at 60 fps for the whole run. That is the
+correct result for this scene, but it also means the runs did not expose the
+GPU headroom or a sustained overload. The heap figure is the main thread's
+`performance.memory` value only; worker and GPU memory are not included, so the
+1.5 GB tab-memory budget is not fully verified.
+
+The measured physics cost is far below the Phase 0 1 ms budget on this machine.
+The mid-range-laptop claim is still an extrapolation because no laptop has been
+measured. The Quadro K2200 result is evidence that the architecture is not
+pathologically heavy, not proof of the target hardware.
+
+### Other measurements
+
+- Quality tiers: low measured 35 draw calls / 1,731 triangles at 0.70 scale;
+  high measured 68 / 2,511 at 1.00. F5 tire arrows raised the high-tier numbers
+  to 84 draw calls / 2,591 triangles.
+- Adaptive resolution was tested by moving rendering to the main thread
+  (`?render=main`) and applying CDP 6x CPU throttling. The effective scale fell
+  from 1.00 to ~0.85 while frames averaged ~34 ms, then recovered toward 0.95
+  after the throttle was released. The worker renderer cannot be throttled the
+  same way by CDP, so that specific load path is covered by unit tests and the
+  main-thread integration run rather than a real worker GPU-load test.
 
 ## Rapier package choice
 
@@ -141,6 +174,40 @@ valid.
 - The sim receives shift requests as one-shot edges; holding a shift key does
   not repeat the shift every tick.
 
+## Recording and replay
+
+Recording is an input trace, not a position snapshot. Pressing R resets the car
+to the spawn point at tick 0, starts capturing, and downloads a JSON file when
+pressed again. P replays the latest recording through a fresh simulation.
+
+- The versioned recording contains the full car definition, the tick-0 vehicle
+  state, one `InputFrame` for every fixed tick, the final vehicle state, and an
+  FNV-1a 64-bit hash of both state snapshots. The full state includes chassis
+  pose/velocities, gearbox state, engine state, and per-wheel spin, steer,
+  compression, slip, load, force, contact, temperature, and wear values.
+- The worker records the input the simulation actually consumed on each step,
+  including shift edges and neutral frames between main-thread input messages.
+  This is what makes replay independent of render frame rate and message timing.
+- Replay validates the schema version, 120 Hz tick rate, hash algorithm, and
+  contiguous tick sequence; rebuilds the car from the embedded definition; then
+  feeds the recorded frames from tick 0. It compares both the initial and final
+  state hashes.
+- The worker and Vitest call the same `replayRecording` function. The Vitest
+  test runs a 360-tick scripted drive twice and compares the complete final
+  state JSON and hash byte-for-byte.
+- Browser verification recorded 275 ticks. Initial hash matched, final hash
+  `02dfd82417fefba1` matched, and the downloaded JSON round-tripped through the
+  debug replay importer.
+- A 275-tick recording is about 44 KB because the car definition dominates the
+  file; the per-tick input payload is small.
+- Replay is headless verification, not visual ghost playback. The car does not
+  animate during P in Phase 0. Ghost rendering and lap-time comparison are
+  Phase 1.
+
+This proves same-engine, same-build determinism. It does not prove
+cross-engine determinism; see the Rapier package section for the remaining
+portable-trig work.
+
 ## Debug tooling and quality
 
 - F3 shows renderer, sim, and tire panels: FPS, frame avg/p95/max, render time,
@@ -192,6 +259,57 @@ handling changes, only a dev-server refresh.
 | `drivetrain.brakes.maxTorqueNm` / `biasFront` / `handbrakeTorqueNm` | Stopping power, front/rear balance, and rear lockup tendency |
 | `chassis.colliderCenterM`, `friction`, `restitution` | Collision envelope and how the body behaves against static boxes |
 
+## What worked
+
+- The fixed 120 Hz simulation worker, 60 Hz interpolation, versioned
+  SharedArrayBuffer ring, and postMessage fallback all held up in the browser.
+- WebGPU and WebGL2 both kept 60 fps with the same scene and quality tier on the
+  development machine, including 30 seconds of continuous driving input.
+- Replay from tick 0 with one effective input per tick reproduced the final
+  state and hash byte-for-byte in the worker and in Vitest.
+- The F3/F5 debug path was useful enough to catch real behavior: shift-window
+  torque zeros, adaptive-resolution recovery, and the state-channel mode.
+- The car is controllable on a keyboard with progressive throttle/steer and
+  one-shot shifts; the HUD and camera toggles work without React running the
+  game loop.
+
+## What did not work yet
+
+- The car has not passed the human feel review. It drives, but "drives" is not
+  "feels good"; that judgment belongs to the human reviewer.
+- Cross-engine determinism is unproven. The replay hash is only meaningful on
+  the same JS engine and build until the trig wrappers become portable.
+- Replay has no visual ghost player and no lap-time comparison.
+- The adaptive-resolution test used main-thread CPU throttling, not sustained
+  GPU load in the render worker.
+- Physical gamepad hardware has not been connected. Gamepad support was
+  exercised with a synthetic standard-mapping pad.
+- There is no Playwright browser suite yet. Phase 0 browser checks were manual
+  plus debug-API scripts.
+- Total tab memory is not measured. Only the main-thread JS heap is reported.
+- WebGPU devices can be lost during development-server HMR after renderer
+  class changes. A full page reload or browser restart restores the session.
+
+## Phase 1 recommendations
+
+1. Do the human feel review before adding content. Tune tire curves, steering
+   response, gearing, and weight transfer against a fixed test track, and keep
+   the current tuning table as the starting point.
+2. Add a track and lap timing before ghosts. A ghost is only useful once the
+   start line, lap invalidation, and finish conditions are deterministic.
+3. Add full snapshot/restore so a lap can start from an arbitrary tick, not only
+   from spawn. This is also the path to mid-lap ghost capture and server
+   validation.
+4. Replace the trig wrappers with portable approximations, then test replay
+   across browsers and JS engines. Keep the same-engine hash test as a fast
+   regression gate.
+5. Add Playwright smoke coverage for boot, input, recording, replay, and both
+   backends. Keep the debug API stable for tests.
+6. Measure total tab memory and run on a mid-range laptop and a low-end GPU.
+   Report CPU/GPU frame cost separately, not just vsync-locked FPS.
+7. Keep visual ghost playback on the Phase 1 list; the current replay is a
+   verification pass, not a gameplay feature.
+
 ## Known issues / not yet verified
 
 - At idle the chassis position is visually stable, but Rapier reports a small
@@ -200,8 +318,18 @@ handling changes, only a dev-server refresh.
   solver investigation; it does not currently cause visible jitter.
 - Chunk 4 still needs the human feel review. Runtime numbers and unit tests do
   not establish that the car feels good.
-- Physical gamepad hardware, the 30-second WebGPU/WebGL2 runs, replay hashing,
-  and cross-engine determinism are not done.
+- Physical gamepad hardware and cross-engine determinism are not tested.
+  Replay hashing is verified only on this JS engine and build.
+- The 30-second runs were vsync-limited and not a GPU stress test. Total tab
+  memory and worker heaps are not measured.
+- WebGPU may lose its device after development-server HMR; restart the page or
+  browser. This is a development workflow issue, not a replay determinism
+  failure.
+- Replay is a headless verification pass. There is no visual ghost playback or
+  lap-time comparison yet.
+- Recordings always start from the spawn state, so there is no mid-session
+  snapshot/restore path yet. This is sufficient for Phase 0 but will need a
+  full state restore before time-attack laps start mid-track.
 - Adaptive resolution was verified under CPU throttling of main-thread
   rendering, not under worker GPU load.
 - The numbers above come from one development machine. Do not treat them as a

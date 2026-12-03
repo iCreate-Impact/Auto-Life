@@ -19,13 +19,12 @@ export function replayRecording(
 ): SimReplayResult {
   validateRecording(recording);
 
-  const simulation = new RapierVehicleSimulation();
+  const simulation = new RapierVehicleSimulation(recording.car);
   try {
     const initialState = simulation.getDeterministicState();
     const initialStateMatched =
       hashVehicleDeterministicState(initialState) ===
       recording.initialStateHash;
-    const carIdMatched = simulation.getCarId() === recording.carId;
 
     for (const frame of recording.frames) {
       if (frame.tick !== simulation.tick + 1) {
@@ -45,7 +44,7 @@ export function replayRecording(
 
     return {
       v: SIM_REPLAY_VERSION,
-      initialStateMatched: initialStateMatched && carIdMatched,
+      initialStateMatched,
       finalStateMatched: finalHash === recording.finalHash,
       frameCount: recording.frames.length,
       finalHash,
@@ -69,6 +68,11 @@ function validateRecording(recording: SimReplayRecording): void {
   if (recording.hashAlgorithm !== SIM_REPLAY_HASH_ALGORITHM) {
     throw new Error(
       `Unsupported replay hash algorithm: ${recording.hashAlgorithm}.`,
+    );
+  }
+  if (recording.initialState.tick !== 0) {
+    throw new Error(
+      `Replay initial tick must be 0, got ${recording.initialState.tick}.`,
     );
   }
   if (!Array.isArray(recording.frames)) {

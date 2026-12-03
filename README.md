@@ -1,75 +1,162 @@
 # Auto-Life
 
 Browser driving game. Next.js is the application shell; the deterministic
-driving simulation and Three.js renderer run in Web Workers.
+vehicle simulation and the Three.js renderer run in Web Workers.
 
-> Phase 0 is an architecture spike: one car, a flat plane, no menus, no
-> multiplayer, and no content pipeline. Product intent lives in
-> [`docs/VISION.md`](docs/VISION.md).
+> Phase 0 is an architecture spike: one fictional car, a flat test plane, static
+> boxes, and no menus or content pipeline. Product intent lives in
+> [`docs/VISION.md`](docs/VISION.md); measured results and known gaps live in
+> [`docs/PHASE0_REPORT.md`](docs/PHASE0_REPORT.md).
 
 ## Requirements
 
 - Node.js 22+
-- pnpm 9.15+ (Corepack; this repo pins 9.15.4)
-- A browser with WebGPU for the primary path; WebGL2 is an automatic fallback
+- pnpm 9.15.4 (the version pinned in `package.json`)
+- A Chromium-based browser with WebGPU for the primary path. WebGL2 is the
+  automatic fallback and can be forced for testing.
 
-## Commands
+## Quick start
 
 ```bash
 pnpm install
-pnpm dev        # Next.js at http://localhost:3000
-pnpm build
-pnpm typecheck
-pnpm lint
-pnpm test
-```
-
-## Try the renderer spike
-
-```bash
 pnpm dev
 # open http://localhost:3000/play
 ```
 
-The simulation worker currently drives a deterministic kinematic demo loop at
-120 Hz; the Rapier vehicle arrives in chunk 4. The renderer interpolates the
-60 Hz snapshot stream and shows the measured state age in the temporary HUD.
-Press `C` to toggle the chase and hood cameras. Test switches:
+The first load downloads the client and creates the simulation and render
+workers. The HUD shows the active backend, quality tier, state channel, sim rate,
+and sim-to-render state age.
 
-- `?backend=webgl2` forces the WebGL2 backend.
-- `?render=main` forces the main-thread renderer instead of the worker.
-- `?tier=low|medium|high` overrides the initial quality tier.
-- `?camera=hood` starts in the hood camera.
-- `?state=messages` skips SharedArrayBuffer and exercises the postMessage
-  fallback.
+## Controls
 
-The simulation and render workers share a versioned ring buffer when the page
-is cross-origin isolated. Without isolation the simulation posts snapshots and
-the main thread forwards them, so the same architecture still works.
+| Input | Action |
+|---|---|
+| W / Up | Throttle |
+| S / Down | Brake |
+| A / D or Left / Right | Steer |
+| Space | Handbrake |
+| Q / E | Shift down / up (repeated shifts reach neutral and reverse) |
+| C | Chase / hood camera |
+| F3 | Debug overlay |
+| F4 | Assists on/off (default on) |
+| F5 | Tire force vectors in the 3D view |
+| R | Start / stop recording (resets the car to spawn on start) |
+| P | Replay the latest recording (headless verification) |
 
-The renderer worker uses `OffscreenCanvas` and automatically falls back to the
-main thread if the worker cannot start. WebGPU falls back to WebGL2.
+Standard-mapping gamepad: left stick steers, right trigger throttles, left
+trigger brakes, A handbrake, LB/RB shift down/up.
+
+Assists only shape the normalized `InputFrame` on the main thread. The physics
+worker never reads an assist flag, so recorded input stays valid.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Input[Keyboard + gamepad] --> Controller[SimInputController<br/>deadzone, response, assists]
+  Controller -->|sim/input| Sim[Simulation worker<br/>Rapier vehicle, fixed 120 Hz]
+  Sim -->|SharedArrayBuffer ring<br/>60 Hz snapshots| Render[Render worker<br/>OffscreenCanvas + WebGPU/WebGL2]
+  Sim -->|postMessage fallback| Main[Main thread<br/>snapshot forwarding]
+  Main --> Render
+  Sim -->|20 Hz telemetry| Main
+  Main -->|Zustand, max 10 Hz| HUD[React HUD + F3 overlay]
+  Main -->|render/debug + render/telemetry| Render
+```
+
+- **Simulation** advances only in canonical 120 Hz steps. The render state is
+  published at 60 Hz and interpolated on the render side. Fixed-step input
+  replay, not wall-clock input, is the source of truth for ghost data later.
+- **State channel**: the primary path is a versioned, four-slot seqlock ring in
+  `SharedArrayBuffer`. `?state=messages` exercises the `postMessage` fallback
+  when cross-origin isolation or SAB is unavailable.
+- **Rendering** runs in a worker with `OffscreenCanvas`. If the worker cannot
+  start, or GPU access fails, the renderer falls back to the main thread.
+  WebGPU is primary; `?backend=webgl2` forces the WebGL2 backend.
+- **React never runs the game loop.** The HUD reads a Zustand store at a maximum
+  of 10 Hz. Input is normalized once on the main thread and sent to the sim as
+  `InputFrame` values with monotonically increasing sequence numbers.
+- **Determinism** is the design constraint: no `Math.random`, `Date.now`, or
+  `performance.now` in the simulation. The input stream is the only varying
+  data. The physics package has no DOM, Three.js, or browser imports.
+
+## Recording and replay
+
+Pressing R resets the car to the spawn point and starts an input recording.
+Pressing R again downloads a versioned JSON file. The recording contains:
+
+- the full fictional car definition,
+- the complete tick-0 vehicle state,
+- one effective `InputFrame` for every fixed tick,
+- the final vehicle state and FNV-1a 64-bit hashes of both states.
+
+P replays the latest recording through a fresh simulation from tick 0 and
+compares the initial and final hashes. The worker and Vitest use the same replay
+function. This is a headless verification pass today; visual ghost playback and
+lap-time comparison are Phase 1 work.
+
+Replay is same-engine, same-build determinism. Cross-engine arithmetic is not
+guaranteed by ECMAScript; the trig wrappers in
+`packages/physics/src/math/trig.ts` must become portable approximations before
+cross-engine replay or server validation can be trusted.
+
+## Quality and debugging
+
+F3 shows renderer, simulation, and tire panels: backend, SAB/OffscreenCanvas
+status, FPS, frame avg/p95/max, render time, draw calls, triangles, resolution
+scale, JS heap, state age, tick/publish rates, physics step cost, dropped time,
+gear, RPM, engine torque, and per-wheel slip/load/forces. F5 draws tire force
+vectors from 20 Hz telemetry.
+
+Quality tiers:
+
+| Tier | Resolution scale | Shadows | Shadow map | View distance |
+|---|---|---|---|---|
+| low | 0.70 | off | 0 | 90 m |
+| medium | 0.90 | on | 1024 | 160 m |
+| high | 1.00 | on | 2048 | 260 m |
+
+The initial tier is auto-detected from device capabilities. An adaptive
+controller adjusts resolution inside a 0.55-1.0 scale band every two seconds,
+targeting 60 fps. `?tier=low|medium|high` overrides the initial tier, and
+`window.__AUTO_LIFE_DEBUG__` exposes runtime quality switching plus snapshots,
+stats, telemetry, input state, recording, and replay.
+
+## URL switches
+
+| Query | Effect |
+|---|---|
+| `?backend=webgl2` | Force WebGL2 instead of WebGPU |
+| `?render=main` | Force main-thread rendering |
+| `?tier=low\|medium\|high` | Override initial quality tier |
+| `?camera=hood` | Start in the hood camera |
+| `?state=messages` | Use the postMessage state fallback |
+
+## Commands and tests
+
+```bash
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm build
+```
+
+At Phase 0 sign-off the Vitest suite covers car schema validation, suspension
+settling, Pacejka tire forces, drivetrain torque/gearing, input assists,
+adaptive resolution, snapshot copying, and deterministic replay. There is no
+Playwright browser suite yet; browser verification was performed manually and
+through the debug API during Phase 0. Playwright is deferred to Phase 1.
 
 ## Workspace
 
 ```text
-apps/web          Next.js App Router shell
-packages/engine   renderer, loop, input, perf tooling
+apps/web          Next.js App Router shell, HUD, input, workers
+packages/engine   renderer, loop, camera, adaptive resolution, debug visuals
 packages/physics  deterministic vehicle simulation (no DOM)
-packages/shared   types, constants, schemas, thread protocol
+packages/shared   types, constants, schemas, thread protocol, replay format
+docs              vision and Phase 0 report
 ```
 
-## Status
-
-Chunk 1: monorepo scaffold, strict TypeScript, client-only game route, and
-COOP/COEP headers for SharedArrayBuffer.
-
-Chunk 2: WebGPU/WebGL2 scene renderer in an `OffscreenCanvas` worker, with a
-main-thread fallback, checker ground, static obstacles, placeholder car,
-chase/hood cameras, sky and shadows, plus initial quality tiers.
-
-Chunk 3: 120 Hz simulation worker with a fixed-step accumulator, a versioned
-SharedArrayBuffer render-state ring, a postMessage fallback, 60 Hz snapshots
-with render interpolation, and measured sim-to-render state age. Vehicle
-physics, controls, debug overlay, replay, and the Phase 0 report follow in
-later chunks.
+The prototype car is authored in
+`packages/shared/src/cars/prototypeCar.json` with runtime schema validation.
+Handling changes only require editing that JSON and refreshing the page. All
+cars, tracks, and brands are original and fictional placeholders.

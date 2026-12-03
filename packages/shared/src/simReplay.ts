@@ -4,6 +4,7 @@
  * so a deterministic simulation can reproduce the run exactly.
  */
 
+import type { CarDefinition } from "./carDefinition";
 import type { InputFrame } from "./input";
 
 export const SIM_REPLAY_VERSION = 1;
@@ -51,7 +52,7 @@ export interface SimReplayFrame {
 export interface SimReplayRecording {
   v: typeof SIM_REPLAY_VERSION;
   simTickHz: number;
-  carId: string;
+  car: CarDefinition;
   hashAlgorithm: typeof SIM_REPLAY_HASH_ALGORITHM;
   initialState: VehicleDeterministicState;
   initialStateHash: string;

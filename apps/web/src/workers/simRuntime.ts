@@ -10,6 +10,7 @@ import {
   createSimTelemetry,
   createTimedSimSnapshot,
   NEUTRAL_INPUT,
+  PROTOTYPE_CAR_DEFINITION,
   RENDER_STATE_HZ,
   SIM_DT_SECONDS,
   SIM_PROTOCOL_VERSION,
@@ -285,7 +286,7 @@ export function startSimWorker(scope: SimWorkerScope): void {
           break;
         }
         recorder = new InputRecorder();
-        recorder.start(simulation, simulation.getCarId());
+        recorder.start(simulation, PROTOTYPE_CAR_DEFINITION);
         recording = true;
         statsWindowStartMs = scope.performance.now();
         windowSteps = 0;
