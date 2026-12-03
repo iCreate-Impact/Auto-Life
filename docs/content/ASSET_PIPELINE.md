@@ -237,20 +237,24 @@ loader accepts the resulting KTX2; C1 did not need this path.
 
 All versions are exact and were published at least 14 days before 2026-12-03.
 
-| Package | Version | Published | License | Install scripts | Purpose |
-| --- | --- | --- | --- | --- | --- |
-| `@gltf-transform/core` | 4.5.1 | 2026-09-28 | MIT | none | GLB read/write |
-| `@gltf-transform/extensions` | 4.5.1 | 2026-09-28 | MIT | none | meshopt/KTX2/quantization extensions |
-| `@gltf-transform/functions` | 4.5.1 | 2026-09-28 | MIT | none | dedup, weld, quantize, resize, meshopt |
-| `gltf-validator` | 2.0.0-dev.3.10 | 2024-10-22 | Apache-2.0 | none | official Khronos glTF validation |
-| `ktx2-encoder` | 0.6.0 | 2026-07-19 | MIT | none | Node/WASM KTX2 encoding |
-| `meshoptimizer` | 1.3.0 | 2026-09-25 | MIT | none | meshopt encoder/decoder |
-| `sharp` | 0.35.5 | 2026-09-27 | Apache-2.0 | none | decode/resize textures for KTX2 |
+| Package | Version | Published | Unpacked | License | Install scripts | Purpose |
+| --- | --- | --- | --- | --- | --- | --- |
+| `@gltf-transform/core` | 4.5.1 | 2026-09-28 | 1.8 MB | MIT | none | GLB read/write |
+| `@gltf-transform/extensions` | 4.5.1 | 2026-09-28 | 2.1 MB | MIT | none | meshopt/KTX2/quantization extensions |
+| `@gltf-transform/functions` | 4.5.1 | 2026-09-28 | 2.0 MB | MIT | none | dedup, weld, quantize, resize, meshopt |
+| `gltf-validator` | 2.0.0-dev.3.10 | 2024-10-22 | 0.38 MB | Apache-2.0 | none | official Khronos glTF validation |
+| `ktx2-encoder` | 0.6.0 | 2026-07-19 | 3.4 MB | MIT | none | Node/WASM KTX2 encoding |
+| `meshoptimizer` | 1.3.0 | 2026-09-25 | 0.31 MB | MIT | none | meshopt encoder/decoder |
+| `sharp` | 0.35.5 | 2026-09-27 | 1.0 MB + 19.8 MB platform | Apache-2.0 | none | decode/resize textures for KTX2 |
 
 `sharp` was changed from the proposed `0.35.6` to `0.35.5` because `0.35.6`
 was four days old and fails the 14-day rule. Its matching platform package is
 `@img/sharp-win32-x64@0.35.5` on this machine: 19.8 MB unpacked, license
-`Apache-2.0 AND LGPL-3.0-or-later` because it bundles libvips.
+`Apache-2.0 AND LGPL-3.0-or-later` because it bundles libvips. The direct
+tooling is about 31 MB unpacked on Windows, almost entirely Sharp's platform
+binary; it is dev-only and never shipped. The lockfile also records
+`sharp@0.35.6` as Next 16.5.0's optional dependency; that entry predates C1 and
+is not used by `@auto-life/assets`.
 
 Why sharp stays: the Node path of `ktx2-encoder` requires an `imageDecoder`, and
 gltf-transform's resize path also needs an encoder. Sharp provides prebuilt
