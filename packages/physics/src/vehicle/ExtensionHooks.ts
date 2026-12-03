@@ -7,6 +7,8 @@
 export interface TireExtensionSample {
   wheelIndex: number;
   surfaceTempC: number;
+  coreTempC: number;
+  pressureKPa: number;
   wear01: number;
   slipRatio: number;
   slipAngleRad: number;

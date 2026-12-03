@@ -7,6 +7,7 @@ import {
 } from "@auto-life/physics";
 import {
   copySimSnapshot,
+  createDefaultSetup,
   createSimTelemetry,
   createTimedSimSnapshot,
   NEUTRAL_INPUT,
@@ -36,6 +37,7 @@ export function startSimWorker(scope: SimWorkerScope): void {
   let initializing = false;
   let disposed = false;
   let running = false;
+  const carSetup = createDefaultSetup(PROTOTYPE_CAR_DEFINITION);
   let simulation: RapierVehicleSimulation | null = null;
   let runner: SimulationRunner | null = null;
   let writer: SimRenderStateWriter | null = null;
@@ -187,7 +189,10 @@ export function startSimWorker(scope: SimWorkerScope): void {
       latestInput = NEUTRAL_INPUT;
     }
     simulation?.dispose();
-    simulation = new RapierVehicleSimulation();
+    simulation = new RapierVehicleSimulation(
+      PROTOTYPE_CAR_DEFINITION,
+      carSetup,
+    );
     simulation.setInput(latestInput);
     runner = new SimulationRunner({
       simulation,
@@ -286,7 +291,11 @@ export function startSimWorker(scope: SimWorkerScope): void {
           break;
         }
         recorder = new InputRecorder();
-        recorder.start(simulation, PROTOTYPE_CAR_DEFINITION);
+        recorder.start(
+          simulation,
+          PROTOTYPE_CAR_DEFINITION,
+          carSetup,
+        );
         recording = true;
         statsWindowStartMs = scope.performance.now();
         windowSteps = 0;

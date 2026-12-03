@@ -1,0 +1,64 @@
+import { expect, test } from "@playwright/test";
+
+interface RenderReadyInfo {
+  backend: "webgpu" | "webgl2";
+  mode: "worker" | "main";
+  stateChannel: "shared" | "message";
+  tier: string;
+}
+
+interface DebugApi {
+  getReadyInfo: () => RenderReadyInfo | null;
+  getSimSnapshot: () => { tick: number } | null;
+  getSimTelemetry: () => {
+    wheels: { surfaceTempC: number; pressureKPa: number }[];
+  } | null;
+}
+
+declare global {
+  interface Window {
+    __AUTO_LIFE_DEBUG__?: DebugApi;
+  }
+}
+
+test("boots the main-thread renderer over the message state channel", async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => {
+    pageErrors.push(error.message);
+  });
+
+  await page.goto(
+    "/play?render=main&state=messages&backend=webgl2&tier=low",
+  );
+
+  await page.waitForFunction(
+    () => window.__AUTO_LIFE_DEBUG__?.getReadyInfo() != null,
+    undefined,
+    { timeout: 60_000 },
+  );
+
+  const ready = await page.evaluate(
+    () => window.__AUTO_LIFE_DEBUG__?.getReadyInfo() ?? null,
+  );
+  expect(ready?.mode).toBe("main");
+  expect(ready?.stateChannel).toBe("message");
+  expect(ready?.backend).toBe("webgl2");
+
+  await page.waitForFunction(
+    () =>
+      (window.__AUTO_LIFE_DEBUG__?.getSimSnapshot()?.tick ?? 0) > 20,
+    undefined,
+    { timeout: 30_000 },
+  );
+
+  const telemetry = await page.evaluate(
+    () => window.__AUTO_LIFE_DEBUG__?.getSimTelemetry() ?? null,
+  );
+  expect(telemetry?.wheels).toHaveLength(4);
+  expect(telemetry?.wheels[0]?.surfaceTempC).toBeGreaterThan(0);
+  expect(telemetry?.wheels[0]?.pressureKPa).toBeGreaterThan(0);
+
+  expect(pageErrors).toEqual([]);
+});

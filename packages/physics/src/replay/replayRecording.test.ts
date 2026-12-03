@@ -1,4 +1,5 @@
 import {
+  createDefaultSetup,
   hashVehicleDeterministicState,
   PROTOTYPE_CAR_DEFINITION,
   sanitizeInputFrame,
@@ -10,6 +11,8 @@ import { initVehiclePhysics, RapierVehicleSimulation } from "../sim/RapierVehicl
 import { InputRecorder } from "./InputRecorder";
 import { replayRecording } from "./replayRecording";
 
+const SETUP = createDefaultSetup(PROTOTYPE_CAR_DEFINITION);
+
 describe("input replay", () => {
   beforeAll(async () => {
     await initVehiclePhysics();
@@ -18,7 +21,7 @@ describe("input replay", () => {
   it("replays one input per tick to a byte-identical final state", () => {
     const simulation = new RapierVehicleSimulation();
     const recorder = new InputRecorder();
-    recorder.start(simulation, PROTOTYPE_CAR_DEFINITION);
+    recorder.start(simulation, PROTOTYPE_CAR_DEFINITION, SETUP);
 
     for (let tick = 1; tick <= 360; tick += 1) {
       const input = sanitizeInputFrame(
@@ -58,7 +61,7 @@ describe("input replay", () => {
   it("replays manual neutral and reverse shifts deterministically", () => {
     const simulation = new RapierVehicleSimulation();
     const recorder = new InputRecorder();
-    recorder.start(simulation, PROTOTYPE_CAR_DEFINITION);
+    recorder.start(simulation, PROTOTYPE_CAR_DEFINITION, SETUP);
 
     for (let tick = 1; tick <= 300; tick += 1) {
       const input = sanitizeInputFrame(
@@ -87,10 +90,71 @@ describe("input replay", () => {
     simulation.dispose();
   });
 
+  it("records and replays the effective setup", () => {
+    const tuned = {
+      ...structuredClone(SETUP),
+      aero: {
+        ...SETUP.aero,
+        frontDownforceSetting: 1,
+      },
+      suspension: {
+        ...SETUP.suspension,
+        rideHeightM: { front: 0.04, rear: 0.02 },
+      },
+    };
+    const simulation = new RapierVehicleSimulation(
+      PROTOTYPE_CAR_DEFINITION,
+      tuned,
+    );
+    const recorder = new InputRecorder();
+    recorder.start(simulation, PROTOTYPE_CAR_DEFINITION, tuned);
+    for (let tick = 1; tick <= 240; tick += 1) {
+      const input = sanitizeInputFrame(
+        { throttle: 0.55, steer: tick > 100 ? 0.2 : 0 },
+        tick,
+      );
+      simulation.setInput(input);
+      simulation.step();
+      recorder.record(simulation.tick, input);
+    }
+
+    const recording = recorder.finish(simulation);
+    expect(recording.setup.aero.frontDownforceSetting).toBe(1);
+    expect(recording.setup.suspension.rideHeightM.front).toBe(0.04);
+    const replay = replayRecording(recording);
+    expect(replay.initialStateMatched).toBe(true);
+    expect(replay.finalStateMatched).toBe(true);
+
+    simulation.dispose();
+  });
+
+  it("rejects a recording without an effective setup", () => {
+    const simulation = new RapierVehicleSimulation();
+    const recorder = new InputRecorder();
+    recorder.start(simulation, PROTOTYPE_CAR_DEFINITION, SETUP);
+    for (let tick = 1; tick <= 10; tick += 1) {
+      const input = sanitizeInputFrame({ throttle: 0.2 }, tick);
+      simulation.setInput(input);
+      simulation.step();
+      recorder.record(simulation.tick, input);
+    }
+    const recording = recorder.finish(simulation);
+    const broken = {
+      ...recording,
+      setup: undefined,
+    } as unknown as SimReplayRecording;
+
+    expect(() => replayRecording(broken)).toThrow(
+      /missing the effective car setup/i,
+    );
+
+    simulation.dispose();
+  });
+
   it("rejects a v3 recording that embeds car schema v1", () => {
     const simulation = new RapierVehicleSimulation();
     const recorder = new InputRecorder();
-    recorder.start(simulation, PROTOTYPE_CAR_DEFINITION);
+    recorder.start(simulation, PROTOTYPE_CAR_DEFINITION, SETUP);
     for (let tick = 1; tick <= 10; tick += 1) {
       const input = sanitizeInputFrame({ throttle: 0.2 }, tick);
       simulation.setInput(input);
@@ -114,7 +178,7 @@ describe("input replay", () => {
   it("rejects pre-v3 replay recordings instead of reinterpreting them", () => {
     const simulation = new RapierVehicleSimulation();
     const recorder = new InputRecorder();
-    recorder.start(simulation, PROTOTYPE_CAR_DEFINITION);
+    recorder.start(simulation, PROTOTYPE_CAR_DEFINITION, SETUP);
     for (let tick = 1; tick <= 10; tick += 1) {
       const input = sanitizeInputFrame({ throttle: 0.2 }, tick);
       simulation.setInput(input);
@@ -137,7 +201,7 @@ describe("input replay", () => {
   it("rejects a recording with a missing tick", () => {
     const simulation = new RapierVehicleSimulation();
     const recorder = new InputRecorder();
-    recorder.start(simulation, PROTOTYPE_CAR_DEFINITION);
+    recorder.start(simulation, PROTOTYPE_CAR_DEFINITION, SETUP);
     for (let tick = 1; tick <= 10; tick += 1) {
       const input = sanitizeInputFrame({ throttle: 0.2 }, tick);
       simulation.setInput(input);

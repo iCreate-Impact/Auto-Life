@@ -1,6 +1,6 @@
 import type { PacejkaCoefficients } from "@auto-life/shared";
 
-import { atan, sin } from "../math/trig";
+import { atan, hypot, sin } from "../math/trig";
 
 export interface TireForceInput {
   readonly normalLoadN: number;
@@ -8,6 +8,9 @@ export interface TireForceInput {
   readonly slipAngleRad: number;
   readonly longitudinal: PacejkaCoefficients;
   readonly lateral: PacejkaCoefficients;
+  /** Force multiplier from temperature, pressure, wear and setup. */
+  readonly longitudinalScale?: number;
+  readonly lateralScale?: number;
 }
 
 export interface TireForceResult {
@@ -40,25 +43,35 @@ export function computeTireForces(
   input: TireForceInput,
 ): TireForceResult {
   const normalLoad = Math.max(0, input.normalLoadN);
+  const longitudinalScale = finitePositive(input.longitudinalScale, 1);
+  const lateralScale = finitePositive(input.lateralScale, 1);
   const peakLongitudinal =
-    Math.max(0.01, Math.abs(input.longitudinal.d)) * normalLoad;
+    Math.max(0.01, Math.abs(input.longitudinal.d)) *
+    normalLoad *
+    longitudinalScale;
   const peakLateral =
-    Math.max(0.01, Math.abs(input.lateral.d)) * normalLoad;
+    Math.max(0.01, Math.abs(input.lateral.d)) *
+    normalLoad *
+    lateralScale;
 
   let longitudinalForceN = clamp(
-    normalLoad * magicFormula(input.slipRatio, input.longitudinal),
+    normalLoad *
+      longitudinalScale *
+      magicFormula(input.slipRatio, input.longitudinal),
     -peakLongitudinal,
     peakLongitudinal,
   );
   let lateralForceN = clamp(
-    normalLoad * magicFormula(input.slipAngleRad, input.lateral),
+    normalLoad *
+      lateralScale *
+      magicFormula(input.slipAngleRad, input.lateral),
     -peakLateral,
     peakLateral,
   );
 
   // Normalized friction ellipse: pure-slip forces may reach their own peak,
   // but combined slip cannot use more than the available friction budget.
-  const usage = Math.hypot(
+  const usage = hypot(
     longitudinalForceN / peakLongitudinal,
     lateralForceN / peakLateral,
   );
@@ -99,4 +112,10 @@ export function relaxSlip(
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+function finitePositive(value: number | undefined, fallback: number): number {
+  return value !== undefined && Number.isFinite(value) && value > 0
+    ? value
+    : fallback;
 }

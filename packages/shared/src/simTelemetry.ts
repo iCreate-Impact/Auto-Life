@@ -6,7 +6,7 @@
 import type { GearboxMode } from "./input";
 import { SIM_WHEEL_COUNT } from "./simState";
 
-export const SIM_TELEMETRY_VERSION = 2;
+export const SIM_TELEMETRY_VERSION = 3;
 
 export interface SimTireTelemetry {
   wheelIndex: number;
@@ -17,6 +17,10 @@ export interface SimTireTelemetry {
   lateralForceN: number;
   frictionUsage: number;
   angularVelocityRadS: number;
+  surfaceTempC: number;
+  coreTempC: number;
+  pressureKPa: number;
+  wear01: number;
   contact: boolean;
 }
 
@@ -29,6 +33,9 @@ export interface SimTelemetry {
   engineRpm: number;
   engineTorqueNm: number;
   driveTorquePerWheelNm: number;
+  aeroDragN: number;
+  downforceFrontN: number;
+  downforceRearN: number;
   wheels: SimTireTelemetry[];
 }
 
@@ -42,6 +49,10 @@ export function createTireTelemetry(): SimTireTelemetry {
     lateralForceN: 0,
     frictionUsage: 0,
     angularVelocityRadS: 0,
+    surfaceTempC: 20,
+    coreTempC: 20,
+    pressureKPa: 0,
+    wear01: 0,
     contact: false,
   };
 }
@@ -56,6 +67,9 @@ export function createSimTelemetry(): SimTelemetry {
     engineRpm: 0,
     engineTorqueNm: 0,
     driveTorquePerWheelNm: 0,
+    aeroDragN: 0,
+    downforceFrontN: 0,
+    downforceRearN: 0,
     wheels: Array.from({ length: SIM_WHEEL_COUNT }, createTireTelemetry),
   };
 }

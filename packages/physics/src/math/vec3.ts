@@ -1,5 +1,7 @@
 /** Small allocation-free vector helpers for the deterministic physics core. */
 
+import { hypot } from "./trig";
+
 export interface Vec3Like {
   x: number;
   y: number;
@@ -33,7 +35,7 @@ export function cross(
 
 /** Returns the original length so callers can detect a degenerate vector. */
 export function normalize(vector: Vec3Like): number {
-  const length = Math.hypot(vector.x, vector.y, vector.z);
+  const length = hypot(vector.x, vector.y, vector.z);
   if (length > 1e-9) {
     vector.x /= length;
     vector.y /= length;

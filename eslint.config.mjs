@@ -35,6 +35,36 @@ const physicsRestrictions = {
       property: "atan2",
       message: "Use the wrappers in packages/physics/src/math/trig.ts.",
     },
+    {
+      object: "Math",
+      property: "exp",
+      message: "Use the wrappers in packages/physics/src/math/trig.ts.",
+    },
+    {
+      object: "Math",
+      property: "log",
+      message: "Use the wrappers in packages/physics/src/math/trig.ts.",
+    },
+    {
+      object: "Math",
+      property: "pow",
+      message: "Use the wrappers in packages/physics/src/math/trig.ts.",
+    },
+    {
+      object: "Math",
+      property: "tanh",
+      message: "Use the wrappers in packages/physics/src/math/trig.ts.",
+    },
+    {
+      object: "Math",
+      property: "cbrt",
+      message: "Use the wrappers in packages/physics/src/math/trig.ts.",
+    },
+    {
+      object: "Math",
+      property: "hypot",
+      message: "Use the wrappers in packages/physics/src/math/trig.ts.",
+    },
   ],
   "no-restricted-syntax": [
     "error",
@@ -74,6 +104,14 @@ const eslintConfig = defineConfig([
     rules: {
       "no-restricted-properties": "off",
       "no-restricted-syntax": "off",
+    },
+  },
+  {
+    // Tests may use Math helpers for assertions; the source guard below only
+    // covers shipped physics code.
+    files: ["packages/physics/**/*.test.ts"],
+    rules: {
+      "no-restricted-properties": "off",
     },
   },
   globalIgnores([

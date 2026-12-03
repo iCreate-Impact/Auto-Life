@@ -6,6 +6,7 @@ import {
   SIM_REPLAY_HASH_ALGORITHM,
   SIM_REPLAY_VERSION,
   SIM_TICK_HZ,
+  validateCarSetup,
   type SimReplayRecording,
   type SimReplayResult,
 } from "@auto-life/shared";
@@ -21,7 +22,8 @@ export function replayRecording(
 ): SimReplayResult {
   validateRecording(recording);
 
-  const simulation = new RapierVehicleSimulation(recording.car);
+  const setup = validateCarSetup(recording.car, recording.setup);
+  const simulation = new RapierVehicleSimulation(recording.car, setup);
   try {
     const initialState = simulation.getDeterministicState();
     const initialStateMatched =
@@ -74,6 +76,11 @@ function validateRecording(recording: SimReplayRecording): void {
     throw new Error(
       `Replay embeds car schema v${recording.car?.schemaVersion}; this build requires v${CAR_SCHEMA_VERSION}. ` +
         "Car schema v1 recordings are rejected rather than migrated silently; re-record them.",
+    );
+  }
+  if (!recording.setup) {
+    throw new Error(
+      "Replay is missing the effective car setup. This recording predates setup-aware replays; re-record it.",
     );
   }
   if (recording.simTickHz !== SIM_TICK_HZ) {

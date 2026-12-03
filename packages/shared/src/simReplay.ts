@@ -5,6 +5,7 @@
  */
 
 import type { CarDefinition } from "./carDefinition";
+import type { CarSetup } from "./carSetup";
 import { INPUT_QUANTIZATION, type GearboxMode, type InputFrame } from "./input";
 
 export const SIM_REPLAY_VERSION = 3;
@@ -24,6 +25,8 @@ export interface VehicleWheelDeterministicState {
   contact: boolean;
   hadContact: boolean;
   surfaceTempC: number;
+  coreTempC: number;
+  pressureKPa: number;
   wear01: number;
 }
 
@@ -57,6 +60,8 @@ export interface SimReplayRecording {
   simTickHz: number;
   inputQuantization: typeof INPUT_QUANTIZATION;
   car: CarDefinition;
+  /** The effective setup used by the run, including compound and aero. */
+  setup: CarSetup;
   hashAlgorithm: typeof SIM_REPLAY_HASH_ALGORITHM;
   initialState: VehicleDeterministicState;
   initialStateHash: string;

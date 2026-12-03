@@ -4,7 +4,9 @@ import {
   SIM_REPLAY_HASH_ALGORITHM,
   SIM_REPLAY_VERSION,
   SIM_TICK_HZ,
+  validateCarSetup,
   type CarDefinition,
+  type CarSetup,
   type InputFrame,
   type SimReplayFrame,
   type SimReplayRecording,
@@ -24,6 +26,7 @@ interface ReplaySimulation extends Simulation {
  */
 export class InputRecorder {
   private car: CarDefinition | null = null;
+  private setup: CarSetup | null = null;
   private initialState: VehicleDeterministicState | null = null;
   private initialStateHash = "";
   private frames: SimReplayFrame[] = [];
@@ -32,11 +35,16 @@ export class InputRecorder {
     return this.frames.length;
   }
 
-  start(simulation: ReplaySimulation, car: CarDefinition): void {
+  start(
+    simulation: ReplaySimulation,
+    car: CarDefinition,
+    setup: CarSetup,
+  ): void {
     if (simulation.tick !== 0) {
       throw new Error("A recording must start at simulation tick 0.");
     }
     this.car = car;
+    this.setup = validateCarSetup(car, setup);
     this.initialState = simulation.getDeterministicState();
     this.initialStateHash = hashVehicleDeterministicState(
       this.initialState,
@@ -61,7 +69,7 @@ export class InputRecorder {
   }
 
   finish(simulation: ReplaySimulation): SimReplayRecording {
-    if (!this.initialState || !this.car) {
+    if (!this.initialState || !this.car || !this.setup) {
       throw new Error("Recording was not started.");
     }
     const finalState = simulation.getDeterministicState();
@@ -70,6 +78,7 @@ export class InputRecorder {
       simTickHz: SIM_TICK_HZ,
       inputQuantization: INPUT_QUANTIZATION,
       car: this.car,
+      setup: this.setup,
       hashAlgorithm: SIM_REPLAY_HASH_ALGORITHM,
       initialState: this.initialState,
       initialStateHash: this.initialStateHash,
@@ -78,6 +87,7 @@ export class InputRecorder {
       finalHash: hashVehicleDeterministicState(finalState),
     };
     this.car = null;
+    this.setup = null;
     this.initialState = null;
     this.frames = [];
     return recording;
