@@ -1,0 +1,27 @@
+{
+  "name": "@auto-life/assets",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Auto-Life asset build, manifest, and validation pipeline",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "assets:build": "node scripts/build-assets.mjs",
+    "assets:manifest": "node scripts/build-manifest.mjs",
+    "assets:validate": "node scripts/validate-assets.mjs",
+    "assets:selftest": "node scripts/selftest.mjs",
+    "assets:poc-ktx2": "node scripts/prove-ktx2.mjs",
+    "assets:check-tools": "node scripts/check-tools.mjs"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "gltf-validator": "2.0.0-dev.3.10",
+    "ktx2-encoder": "0.6.0",
+    "meshoptimizer": "1.3.0",
+    "sharp": "0.35.5"
+  }
+}

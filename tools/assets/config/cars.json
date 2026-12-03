@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "notes": [
+    "Kestrel 240 is authoritative because its car JSON already exists in packages/shared.",
+    "Pipit 130, Varek 320, and Solenne GT use Workstream A's phase1-core carDimensions table for ids, names, wheelbase, track width, wheel radius/width, and hardpoints.",
+    "Mass, body half extents, and suspension rest length remain B modelling proposals until the full car definitions land.",
+    "Wheel hardpoints are in the car-local frame: +X left, +Y up, +Z forward.",
+    "Wheel node translation at full droop is hardpointM minus [0, restLengthM, 0]."
+  ],
+  "cars": [
+    {
+      "id": "pipit-130",
+      "name": "Pipit 130",
+      "classId": "fwd-hatch",
+      "status": "provisional",
+      "layout": "fwd",
+      "massKg": 1180,
+      "wheelbaseM": 2.5,
+      "frontTrackM": 1.5,
+      "rearTrackM": 1.5,
+      "wheelRadiusM": 0.3,
+      "wheelWidthM": 0.22,
+      "suspensionRestLengthM": 0.31,
+      "bodyHalfExtentsM": [0.74, 0.28, 1.94],
+      "sourceJson": null,
+      "visual": {
+        "bodyStyle": "hatchback",
+        "lodTriangles": [28000, 11200, 4200],
+        "paintMaterialName": "paint",
+        "liveryMaterialName": "livery",
+        "trimMaterialName": "trim",
+        "glassMaterialName": "glass",
+        "wheelMaterialName": "wheel",
+        "rimMaterialName": "rim",
+        "palette": {
+          "paint": "#d8e2e8",
+          "accent": "#2f6f8f",
+          "livery": "#f2c14e"
+        }
+      },
+      "wheels": [
+        { "id": "frontLeft", "hardpointM": [0.75, 0, 1.22], "radiusM": 0.3, "widthM": 0.22, "steerable": true, "driven": true },
+        { "id": "frontRight", "hardpointM": [-0.75, 0, 1.22], "radiusM": 0.3, "widthM": 0.22, "steerable": true, "driven": true },
+        { "id": "rearLeft", "hardpointM": [0.75, 0, -1.28], "radiusM": 0.3, "widthM": 0.22, "steerable": false, "driven": false },
+        { "id": "rearRight", "hardpointM": [-0.75, 0, -1.28], "radiusM": 0.3, "widthM": 0.22, "steerable": false, "driven": false }
+      ]
+    },
+    {
+      "id": "kestrel-240",
+      "name": "Kestrel 240",
+      "classId": "sport-coupe",
+      "status": "existing",
+      "authority": "packages/shared/src/cars/prototypeCar.json",
+      "layout": "rwd",
+      "massKg": 1280,
+      "wheelbaseM": 2.58,
+      "frontTrackM": 1.64,
+      "rearTrackM": 1.64,
+      "wheelRadiusM": 0.32,
+      "wheelWidthM": 0.24,
+      "suspensionRestLengthM": 0.3,
+      "bodyHalfExtentsM": [0.78, 0.24, 2],
+      "sourceJson": "packages/shared/src/cars/prototypeCar.json",
+      "visual": {
+        "bodyStyle": "coupe",
+        "lodTriangles": [38000, 15200, 5700],
+        "paintMaterialName": "paint",
+        "liveryMaterialName": "livery",
+        "trimMaterialName": "trim",
+        "glassMaterialName": "glass",
+        "wheelMaterialName": "wheel",
+        "rimMaterialName": "rim",
+        "palette": {
+          "paint": "#c94f32",
+          "accent": "#1b232b",
+          "livery": "#f4e7d3"
+        }
+      },
+      "wheels": [
+        { "id": "frontLeft", "hardpointM": [0.82, 0, 1.28], "radiusM": 0.32, "widthM": 0.24, "steerable": true, "driven": false },
+        { "id": "frontRight", "hardpointM": [-0.82, 0, 1.28], "radiusM": 0.32, "widthM": 0.24, "steerable": true, "driven": false },
+        { "id": "rearLeft", "hardpointM": [0.82, 0, -1.3], "radiusM": 0.32, "widthM": 0.24, "steerable": false, "driven": true },
+        { "id": "rearRight", "hardpointM": [-0.82, 0, -1.3], "radiusM": 0.32, "widthM": 0.24, "steerable": false, "driven": true }
+      ]
+    },
+    {
+      "id": "varek-320",
+      "name": "Varek 320",
+      "classId": "awd-turbo-sedan",
+      "status": "provisional",
+      "layout": "awd",
+      "massKg": 1390,
+      "wheelbaseM": 2.72,
+      "frontTrackM": 1.6,
+      "rearTrackM": 1.6,
+      "wheelRadiusM": 0.33,
+      "wheelWidthM": 0.25,
+      "suspensionRestLengthM": 0.34,
+      "bodyHalfExtentsM": [0.8, 0.28, 2.05],
+      "sourceJson": null,
+      "visual": {
+        "bodyStyle": "rally-sedan",
+        "lodTriangles": [44000, 17600, 6600],
+        "paintMaterialName": "paint",
+        "liveryMaterialName": "livery",
+        "trimMaterialName": "trim",
+        "glassMaterialName": "glass",
+        "wheelMaterialName": "wheel",
+        "rimMaterialName": "rim",
+        "palette": {
+          "paint": "#e8e4d8",
+          "accent": "#1d4f68",
+          "livery": "#e05a33"
+        }
+      },
+      "wheels": [
+        { "id": "frontLeft", "hardpointM": [0.8, 0, 1.35], "radiusM": 0.33, "widthM": 0.25, "steerable": true, "driven": true },
+        { "id": "frontRight", "hardpointM": [-0.8, 0, 1.35], "radiusM": 0.33, "widthM": 0.25, "steerable": true, "driven": true },
+        { "id": "rearLeft", "hardpointM": [0.8, 0, -1.37], "radiusM": 0.33, "widthM": 0.25, "steerable": false, "driven": true },
+        { "id": "rearRight", "hardpointM": [-0.8, 0, -1.37], "radiusM": 0.33, "widthM": 0.25, "steerable": false, "driven": true }
+      ]
+    },
+    {
+      "id": "solenne-gt",
+      "name": "Solenne GT",
+      "classId": "gt-aero",
+      "status": "provisional",
+      "layout": "rwd",
+      "massKg": 1420,
+      "wheelbaseM": 2.66,
+      "frontTrackM": 1.7,
+      "rearTrackM": 1.7,
+      "wheelRadiusM": 0.34,
+      "wheelWidthM": 0.28,
+      "suspensionRestLengthM": 0.26,
+      "bodyHalfExtentsM": [0.86, 0.26, 2.12],
+      "sourceJson": null,
+      "visual": {
+        "bodyStyle": "gt",
+        "lodTriangles": [52000, 20800, 7800],
+        "paintMaterialName": "paint",
+        "liveryMaterialName": "livery",
+        "trimMaterialName": "trim",
+        "glassMaterialName": "glass",
+        "wheelMaterialName": "wheel",
+        "rimMaterialName": "rim",
+        "palette": {
+          "paint": "#2c3440",
+          "accent": "#b58a4a",
+          "livery": "#d7d9d2"
+        }
+      },
+      "wheels": [
+        { "id": "frontLeft", "hardpointM": [0.85, 0, 1.28], "radiusM": 0.34, "widthM": 0.28, "steerable": true, "driven": false },
+        { "id": "frontRight", "hardpointM": [-0.85, 0, 1.28], "radiusM": 0.34, "widthM": 0.28, "steerable": true, "driven": false },
+        { "id": "rearLeft", "hardpointM": [0.85, 0, -1.38], "radiusM": 0.34, "widthM": 0.28, "steerable": false, "driven": true },
+        { "id": "rearRight", "hardpointM": [-0.85, 0, -1.38], "radiusM": 0.34, "widthM": 0.28, "steerable": false, "driven": true }
+      ]
+    }
+  ]
+}

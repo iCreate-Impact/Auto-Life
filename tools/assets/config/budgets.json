@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "notes": [
+    "Decimal megabytes. These are hard build gates, not targets.",
+    "First-load is one car plus one track plus shared audio/UI; it is checked in C7 when track zones exist.",
+    "Car total includes all LODs, paint/livery textures, and preview-independent runtime files."
+  ],
+  "manifest": {
+    "maxBytes": 150000
+  },
+  "car": {
+    "maxTotalBytes": 5000000,
+    "maxLod0Bytes": 3200000,
+    "maxLod1Bytes": 1300000,
+    "maxLod2Bytes": 450000,
+    "maxLod0Triangles": 60000,
+    "maxLod1Triangles": 24000,
+    "maxLod2Triangles": 9000,
+    "maxLod0DrawCalls": 12,
+    "maxTexturePx": 512,
+    "perModel": {
+      "pipit-130": { "maxLod0Triangles": 28000 },
+      "kestrel-240": { "maxLod0Triangles": 38000 },
+      "varek-320": { "maxLod0Triangles": 44000 },
+      "solenne-gt": { "maxLod0Triangles": 52000 }
+    }
+  },
+  "trackModel": {
+    "maxBytes": 1500000,
+    "maxDrawCalls": 4,
+    "propMaxTriangles": 3000,
+    "structureMaxTriangles": 20000
+  },
+  "texture": {
+    "maxWidth": 2048,
+    "maxHeight": 2048,
+    "maxBytes": 3000000
+  },
+  "audio": {
+    "maxTotalBytes": 4000000,
+    "maxEngineLoopBytes": 160000,
+    "maxSfxBytes": 500000,
+    "maxUiBytes": 100000,
+    "minSampleRateHz": 48000
+  },
+  "track": {
+    "maxTotalBytes": 26000000
+  },
+  "ui": {
+    "maxTotalBytes": 1000000
+  },
+  "firstLoad": {
+    "maxTotalBytes": 30000000
+  }
+}
