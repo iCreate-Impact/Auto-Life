@@ -5,9 +5,9 @@
  */
 
 import type { CarDefinition } from "./carDefinition";
-import type { InputFrame } from "./input";
+import type { GearboxMode, InputFrame } from "./input";
 
-export const SIM_REPLAY_VERSION = 1;
+export const SIM_REPLAY_VERSION = 2;
 export const SIM_REPLAY_HASH_ALGORITHM = "fnv1a64-json-v1";
 
 export interface VehicleWheelDeterministicState {
@@ -35,8 +35,11 @@ export interface VehicleDeterministicState {
   linearVelocity: [number, number, number];
   angularVelocity: [number, number, number];
   gear: number;
+  gearboxMode: GearboxMode;
   pendingShift: number;
   shiftTimerSeconds: number;
+  autoReverseHoldSeconds: number;
+  reverseExitArmed: boolean;
   engineRpm: number;
   engineTorqueNm: number;
   driveTorquePerWheelNm: number;

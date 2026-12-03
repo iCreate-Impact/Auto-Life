@@ -1,6 +1,12 @@
+export type GearboxMode = "auto" | "manual";
+
 /**
  * One normalized control frame. The sequence number increases monotonically so
  * the simulation can consume one-shot edges (shifts) exactly once.
+ *
+ * Steering is driver-relative: -1 is full left and +1 is full right. The
+ * simulation uses a right-handed world (+X left, +Y up, +Z forward), so a
+ * positive steering input produces a negative yaw rotation about +Y.
  */
 export interface InputFrame {
   readonly sequence: number;
@@ -12,6 +18,7 @@ export interface InputFrame {
   readonly clutch: number;
   readonly shiftUp: boolean;
   readonly shiftDown: boolean;
+  readonly gearboxMode: GearboxMode;
 }
 
 export const NEUTRAL_INPUT: InputFrame = Object.freeze({
@@ -23,6 +30,7 @@ export const NEUTRAL_INPUT: InputFrame = Object.freeze({
   clutch: 0,
   shiftUp: false,
   shiftDown: false,
+  gearboxMode: "auto",
 });
 
 export function sanitizeInputFrame(
@@ -38,6 +46,7 @@ export function sanitizeInputFrame(
     clutch: clamp(input.clutch ?? 0, 0, 1),
     shiftUp: input.shiftUp === true,
     shiftDown: input.shiftDown === true,
+    gearboxMode: input.gearboxMode === "manual" ? "manual" : "auto",
   };
 }
 

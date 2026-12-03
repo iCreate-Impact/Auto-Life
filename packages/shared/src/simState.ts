@@ -17,7 +17,10 @@ export interface SimVehicleState {
   quaternion: [number, number, number, number];
   linearVelocity: [number, number, number];
   speedMs: number;
-  /** Yaw angular velocity around the world up axis, in rad/s. */
+  /**
+   * Right-handed yaw angular velocity around +Y, in rad/s. Positive yaw turns
+   * +Z toward +X (visual left); a right turn is negative.
+   */
   yawRateRadS: number;
   wheels: SimWheelState[];
 }

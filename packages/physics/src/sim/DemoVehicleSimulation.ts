@@ -16,12 +16,12 @@ const DEMO_STATIC_COMPRESSION_M = 0.08;
 const CG_HEIGHT_M = CAR_SPAWN.positionM[1];
 
 /**
- * PLACEHOLDER until chunk 4 installs the Rapier vehicle.
+ * Deterministic kinematic test harness for the fixed-step runner. It is not
+ * used by the game client; the Rapier vehicle is the runtime simulation.
  *
- * A deterministic kinematic loop that exercises the fixed-step runner, the
- * render-state channel, camera follow, wheel spin and interpolation. The car
- * pulls a 100 m radius right-hand circle from the spawn point, clear of every
- * static obstacle. No wall clock, randomness or browser APIs are used.
+ * The loop exercises the runner, wheel spin and interpolation on a 100 m
+ * radius right-hand circle from the spawn point. No wall clock, randomness or
+ * browser APIs are used.
  */
 export class DemoVehicleSimulation implements Simulation {
   tick = 0;

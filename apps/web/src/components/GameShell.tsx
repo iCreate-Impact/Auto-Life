@@ -91,11 +91,11 @@ export default function GameShell() {
       {phase === "booting" ? (
         <div className="game-boot">
           <section className="game-boot-card">
-            <p className="eyebrow">Phase 0 / Chunk 6</p>
-            <h1>Looking inside the sim</h1>
+            <p className="eyebrow">Phase 0 / Architecture spike</p>
+            <h1>Bringing the car online</h1>
             <p className="lede">
-              Booting the deterministic 120 Hz vehicle worker with live
-              tire telemetry, force vectors and adaptive resolution.
+              Booting the deterministic 120 Hz vehicle worker and the
+              WebGPU/WebGL2 renderer.
             </p>
           </section>
         </div>

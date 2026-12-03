@@ -24,14 +24,14 @@ export default function HomePage() {
           </dl>
           <dl className="fact">
             <dt>State bridge</dt>
-            <dd>10-30 Hz store</dd>
+            <dd>10 Hz max store</dd>
           </dl>
         </div>
         <div className="actions">
           <Link className="button" href="/play">
-            Open client-only route
+            Drive the prototype
           </Link>
-          <span className="text-link">Report lands in chunk 8</span>
+          <span className="text-link">Phase 0 report in docs/PHASE0_REPORT.md</span>
         </div>
       </section>
     </main>

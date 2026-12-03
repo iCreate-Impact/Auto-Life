@@ -1,9 +1,11 @@
 /**
  * Versioned, runtime-validated car definition.
  *
- * SI units. Axes are +X right, +Y up, +Z forward. The Pacejka B/C/D/E set is
- * the single source of truth for tire grip; no separate mu or peak-slip values
- * are stored. Derived values belong in telemetry, not in the authored schema.
+ * SI units. Right-handed axes: +X left, +Y up, +Z forward, matching Three.js
+ * and Rapier. Steering input is driver-relative, so +1 right rotates the front
+ * wheels negatively about +Y. The Pacejka B/C/D/E set is the single source of
+ * truth for tire grip; no separate mu or peak-slip values are stored. Derived
+ * values belong in telemetry, not in the authored schema.
  */
 
 import prototypeCarJson from "./cars/prototypeCar.json";

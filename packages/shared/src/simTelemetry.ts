@@ -3,9 +3,10 @@
  * only: the deterministic simulation never reads it back.
  */
 
+import type { GearboxMode } from "./input";
 import { SIM_WHEEL_COUNT } from "./simState";
 
-export const SIM_TELEMETRY_VERSION = 1;
+export const SIM_TELEMETRY_VERSION = 2;
 
 export interface SimTireTelemetry {
   wheelIndex: number;
@@ -24,6 +25,7 @@ export interface SimTelemetry {
   tick: number;
   simTimeSeconds: number;
   gear: number;
+  gearboxMode: GearboxMode;
   engineRpm: number;
   engineTorqueNm: number;
   driveTorquePerWheelNm: number;
@@ -50,6 +52,7 @@ export function createSimTelemetry(): SimTelemetry {
     tick: 0,
     simTimeSeconds: 0,
     gear: 1,
+    gearboxMode: "auto",
     engineRpm: 0,
     engineTorqueNm: 0,
     driveTorquePerWheelNm: 0,

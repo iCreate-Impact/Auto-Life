@@ -34,7 +34,7 @@ export type {
   WheelDefinition,
 } from "./carDefinition";
 export { NEUTRAL_INPUT, sanitizeInputFrame } from "./input";
-export type { InputFrame } from "./input";
+export type { GearboxMode, InputFrame } from "./input";
 export {
   applyDeadzone,
   applyResponseCurve,

@@ -59,6 +59,9 @@ export function speedSensitiveSteerScale(
  * Applies speed-sensitive steering and a light counter-steer when the car is
  * rotating faster than the steering command alone should produce. The driver
  * already counter-steering is left alone.
+ *
+ * Steering is +1 right while right-handed yaw is negative for a right turn, so
+ * a product above zero means the driver is already steering against the yaw.
  */
 export function applySteeringAssists(
   steer: number,
@@ -80,7 +83,7 @@ export function applySteeringAssists(
   }
 
   // If the driver is already steering against the rotation, do not add more.
-  if (scaled * yawRate < 0) {
+  if (scaled * yawRate > 0) {
     return scaled;
   }
 
@@ -89,7 +92,7 @@ export function applySteeringAssists(
     config.counterSteerMax,
     excess * config.counterSteerGain,
   );
-  return clamp(scaled - Math.sign(yawRate) * counterSteer, -1, 1);
+  return clamp(scaled + Math.sign(yawRate) * counterSteer, -1, 1);
 }
 
 /** Rescales an axis so the deadzone edge maps to zero and the end to one. */

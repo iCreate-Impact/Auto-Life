@@ -31,16 +31,24 @@ describe("steering assist", () => {
     );
   });
 
-  it("adds a light counter-steer at excessive yaw rate", () => {
-    const assisted = applySteeringAssists(0.4, 20, 1.6);
+  it("adds a light counter-steer at excessive right-hand yaw", () => {
+    const assisted = applySteeringAssists(0.4, 20, -1.6);
     const scaled = 0.4 * speedSensitiveSteerScale(20);
     expect(assisted).toBeLessThan(scaled);
     expect(assisted).toBeGreaterThanOrEqual(-1);
     expect(assisted).toBeGreaterThan(-0.2);
   });
 
-  it("does not fight a driver already counter-steering", () => {
+  it("adds a light counter-steer at excessive left-hand yaw", () => {
     const assisted = applySteeringAssists(-0.4, 20, 1.6);
+    const scaled = -0.4 * speedSensitiveSteerScale(20);
+    expect(assisted).toBeGreaterThan(scaled);
+    expect(assisted).toBeLessThanOrEqual(1);
+    expect(assisted).toBeLessThan(0.2);
+  });
+
+  it("does not fight a driver already counter-steering", () => {
+    const assisted = applySteeringAssists(-0.4, 20, -1.6);
     expect(assisted).toBeCloseTo(
       -0.4 * speedSensitiveSteerScale(20),
       12,
@@ -48,8 +56,8 @@ describe("steering assist", () => {
   });
 
   it("never exceeds full lock", () => {
-    expect(applySteeringAssists(0.98, 20, 8)).toBeLessThanOrEqual(1);
-    expect(applySteeringAssists(-0.98, 20, -8)).toBeGreaterThanOrEqual(-1);
+    expect(applySteeringAssists(0.98, 20, -8)).toBeLessThanOrEqual(1);
+    expect(applySteeringAssists(-0.98, 20, 8)).toBeGreaterThanOrEqual(-1);
   });
 });
 

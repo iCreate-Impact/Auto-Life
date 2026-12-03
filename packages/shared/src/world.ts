@@ -1,6 +1,6 @@
 /**
- * Static world definition shared by rendering and physics. Units are metres,
- * axes are +X right, +Y up, +Z forward.
+ * Static world definition shared by rendering and physics. Units are metres.
+ * Right-handed axes: +X left, +Y up, +Z forward, matching Three.js and Rapier.
  */
 
 export interface WorldObstacle {

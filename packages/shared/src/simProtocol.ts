@@ -3,7 +3,7 @@ import type { SimReplayRecording, SimReplayResult } from "./simReplay";
 import type { TimedSimSnapshot } from "./simState";
 import type { SimTelemetry } from "./simTelemetry";
 
-export const SIM_PROTOCOL_VERSION = 1;
+export const SIM_PROTOCOL_VERSION = 2;
 
 export type SimStateChannel = "shared" | "message";
 
