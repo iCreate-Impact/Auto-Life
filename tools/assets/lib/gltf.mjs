@@ -73,9 +73,18 @@ export async function optimizeGlb({
 
     await doc.transform(
       ktx2({
-        slots: /^(normalTexture|occlusionTexture|metallicRoughnessTexture)$/,
+        slots: /^normalTexture$/,
         isUASTC: true,
         isNormalMap: true,
+        generateMipmap: true,
+        imageDecoder: decodeTexture,
+      }),
+    );
+    await doc.transform(
+      ktx2({
+        slots: /^(occlusionTexture|metallicRoughnessTexture)$/,
+        isUASTC: true,
+        isNormalMap: false,
         generateMipmap: true,
         imageDecoder: decodeTexture,
       }),
