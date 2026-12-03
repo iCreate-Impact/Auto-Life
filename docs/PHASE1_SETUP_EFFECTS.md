@@ -11,8 +11,8 @@ dynamic setup field. `schemaVersion` and `carId` are identity fields and are
 not expected to change physics.
 
 The harness runs without the Phase 0 debug obstacle blocks so the aero scenario
-has a clear straight. The normal game simulation still creates those blocks
-until M2a replaces the placeholder world with the circuit.
+has a clear straight. The normal game simulation now uses the sampled
+`test-loop` circuit and its track colliders.
 
 ## Scenarios
 

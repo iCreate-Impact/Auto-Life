@@ -9,6 +9,7 @@ import {
   validateCarSetup,
   type SimReplayRecording,
   type SimReplayResult,
+  type TrackDefinition,
 } from "@auto-life/shared";
 
 import { RapierVehicleSimulation } from "../sim/RapierVehicleSimulation";
@@ -19,11 +20,17 @@ import { RapierVehicleSimulation } from "../sim/RapierVehicleSimulation";
  */
 export function replayRecording(
   recording: SimReplayRecording,
+  track?: TrackDefinition,
 ): SimReplayResult {
   validateRecording(recording);
 
   const setup = validateCarSetup(recording.car, recording.setup);
-  const simulation = new RapierVehicleSimulation(recording.car, setup);
+  const simulation = new RapierVehicleSimulation(
+    recording.car,
+    setup,
+    undefined,
+    track ? { track } : undefined,
+  );
   try {
     const initialState = simulation.getDeterministicState();
     const initialStateMatched =

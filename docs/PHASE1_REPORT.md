@@ -1,8 +1,8 @@
 # Phase 1 Report
 
-Status: **M1 complete; M2a collider spike complete, M2a implementation not
-started.** Phase 1 as a whole (circuit, hillclimb, four cars, ghosts, sector
-timing, telemetry, content integration) is not complete.
+Status: **M1 complete; M2a implementation complete and stopped for review.**
+Phase 1 as a whole (circuit, hillclimb, four cars, ghosts, sector timing,
+telemetry, content integration) is not complete.
 
 ## M1 delivered
 
@@ -73,16 +73,19 @@ Run on `main` after the M1 changes:
 | `pnpm test` | 24 files, 105 tests pass |
 | `pnpm test:e2e` | 1 Chromium boot smoke passes |
 
-Measured physics cost: **0.056 ms average per 120 Hz step** over 10,000 steps
-with throttle/steer input on the development machine. The budget is under
-1 ms average.
+Measured physics cost: **0.1546 ms average per 120 Hz step** in the browser
+worker with thermal and aero active (0.195 ms max, 119.64 Hz, no dropped time).
+An interactive production check with the placeholder track measured
+0.221–0.260 ms average depending on backend. The budget is under 1 ms average.
+The earlier 0.056 ms figure was a flat-ground Node benchmark and is superseded.
 
 ## Not done / known gaps
 
 - Kestrel GLB loader spike and cars 2–4: blocked on B’s GLB and a non-empty
-  asset manifest.
-- M2a: banked-road high-speed collider spike, placeholder circuit, surface
-  mapping, colliders and track/mesh handoff.
+  asset manifest. The manifest is still empty and no asset files are present.
+- M2a: implemented pending review — placeholder `test-loop`, shared track mesh,
+  sampled road/kerb/wall colliders, surface mapping, renderer integration and
+  browser validation. See [`PHASE2A_REPORT.md`](./PHASE2A_REPORT.md).
 - M2b: lap/sector timing, track limits, pit limiter and session state machine.
 - M3/M4: full content integration, ghosts, HUD, garage, hillclimb and final
   telemetry tooling.
@@ -94,7 +97,6 @@ with throttle/steer input on the development machine. The budget is under
 
 ## Next gate
 
-The collider spike passed. M2a now needs the placeholder circuit built from the
-deterministic track sampler, with its trimesh surface, kerb/wall colliders and
-surface-zone mapping wired into the simulation. M2a stops there for review
-before lap/sector timing starts.
+M2a is implemented and stopped for review. It needs the placeholder circuit and
+surface mapping accepted before M2b starts. M2b then adds lap/sector timing,
+track-limit enforcement, the pit limiter and the session state machine.
