@@ -29,7 +29,7 @@ function checkCarAsset(asset, budgets, errors, warnings) {
   if (lod === 0) {
     overBudget(
       errors,
-      `${asset.key} carriage`,
+      `${asset.key} bytes`,
       asset.bytes,
       car.maxLod0Bytes,
     );
@@ -57,7 +57,7 @@ function checkCarAsset(asset, budgets, errors, warnings) {
   } else if (lod === 1) {
     overBudget(
       errors,
-      `${asset.key} carriage`,
+      `${asset.key} bytes`,
       asset.bytes,
       car.maxLod1Bytes,
     );
@@ -70,7 +70,7 @@ function checkCarAsset(asset, budgets, errors, warnings) {
   } else if (lod === 2) {
     overBudget(
       errors,
-      `${asset.key} carriage`,
+      `${asset.key} bytes`,
       asset.bytes,
       car.maxLod2Bytes,
     );
