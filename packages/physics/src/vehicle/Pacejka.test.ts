@@ -1,4 +1,4 @@
-import { PROTOTYPE_CAR_DEFINITION } from "@auto-life/shared";
+import { TIRE_COMPOUNDS } from "@auto-life/shared";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -7,7 +7,7 @@ import {
   relaxSlip,
 } from "./Pacejka";
 
-const TIRE = PROTOTYPE_CAR_DEFINITION.tire.pacejka;
+const TIRE = TIRE_COMPOUNDS.sport.pacejka;
 
 describe("Pacejka magic formula", () => {
   it("produces zero force at zero slip and the expected peak sign", () => {

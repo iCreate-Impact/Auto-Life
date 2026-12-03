@@ -3,14 +3,26 @@
  *
  * SI units. Right-handed axes: +X left, +Y up, +Z forward, matching Three.js
  * and Rapier. Steering input is driver-relative, so +1 right rotates the front
- * wheels negatively about +Y. The Pacejka B/C/D/E set is the single source of
- * truth for tire grip; no separate mu or peak-slip values are stored. Derived
- * values belong in telemetry, not in the authored schema.
+ * wheels negatively about +Y.
+ *
+ * Tire grip lives in the central TIRE_COMPOUNDS table. A car selects allowed
+ * compounds and may apply a per-axle `gripScale` multiplier to that compound.
+ * That multiplier is not a second mu and must not be used as one.
  */
 
 import prototypeCarJson from "./cars/prototypeCar.json";
+import {
+  validateCarSetup,
+  validateCarSetupLimits,
+  validateCarSetupValues,
+  type CarSetupLimits,
+  type CarSetupValues,
+  type SetupRange,
+} from "./carSetup";
+import type { GearboxMode } from "./input";
+import { TIRE_COMPOUND_IDS } from "./tireCompounds";
 
-export const CAR_SCHEMA_VERSION = 1;
+export const CAR_SCHEMA_VERSION = 2;
 export const CAR_WHEEL_IDS = [
   "frontLeft",
   "frontRight",
@@ -20,7 +32,8 @@ export const CAR_WHEEL_IDS = [
 
 export type CarWheelId = (typeof CAR_WHEEL_IDS)[number];
 export type DrivetrainLayout = "fwd" | "rwd" | "awd";
-export type TireCompound = "street" | "sport" | "slick";
+export type TireCompound = (typeof TIRE_COMPOUND_IDS)[number];
+export type DefaultGearboxMode = GearboxMode;
 
 export type Vec3 = readonly [number, number, number];
 
@@ -63,14 +76,34 @@ export interface PacejkaCoefficients {
   readonly e: number;
 }
 
-export interface TireDefinition {
-  readonly compound: TireCompound;
-  readonly pacejka: {
-    readonly longitudinal: PacejkaCoefficients;
-    readonly lateral: PacejkaCoefficients;
+export interface TireSetDefinition {
+  readonly allowedCompounds: readonly TireCompound[];
+  readonly defaultCompound: TireCompound;
+  readonly pressureRangeKPa: {
+    readonly front: SetupRange;
+    readonly rear: SetupRange;
   };
-  readonly rollingResistanceCoefficient: number;
-  readonly relaxationLengthM: number;
+  /**
+   * Optional per-axle multiplier on the selected compound's force. 1.0 is the
+   * compound's authored force. This is not a second mu.
+   */
+  readonly gripScale?: {
+    readonly front?: number;
+    readonly rear?: number;
+  };
+}
+
+export interface AeroDefinition {
+  readonly dragCoefficient: number;
+  readonly frontalAreaM2: number;
+  readonly frontDownforceCoefficient: number;
+  readonly rearDownforceCoefficient: number;
+  readonly groundEffect: {
+    readonly minRideHeightM: number;
+    readonly maxRideHeightM: number;
+    readonly frontGain: number;
+    readonly rearGain: number;
+  };
 }
 
 export interface EngineTorquePoint {
@@ -82,6 +115,13 @@ export interface EngineDefinition {
   readonly idleRpm: number;
   readonly redlineRpm: number;
   readonly torqueCurve: readonly EngineTorquePoint[];
+}
+
+export interface TurboDefinition {
+  readonly maxBoostBar: number;
+  readonly spoolRpm: number;
+  readonly spoolTimeSeconds: number;
+  readonly torqueMultiplier: number;
 }
 
 export interface GearboxDefinition {
@@ -102,26 +142,43 @@ export interface BrakeDefinition {
   readonly handbrakeTorqueNm: number;
 }
 
+export type DifferentialDefinition =
+  | { readonly type: "open" }
+  | {
+      readonly type: "lsd";
+      readonly preloadNm: number;
+      readonly powerRampDeg: number;
+      readonly coastRampDeg: number;
+    };
+
 export interface DrivetrainDefinition {
   readonly layout: DrivetrainLayout;
   readonly engine: EngineDefinition;
+  readonly turbo?: TurboDefinition;
   readonly gearbox: GearboxDefinition;
   readonly brakes: BrakeDefinition;
-  readonly differential: {
-    readonly type: "open";
-  };
+  readonly differential: DifferentialDefinition;
+}
+
+export interface CarSetupDefinition {
+  readonly defaults: CarSetupValues;
+  readonly limits: CarSetupLimits;
 }
 
 export interface CarDefinition {
-  readonly schemaVersion: number;
+  readonly schemaVersion: 2;
   readonly id: string;
   readonly name: string;
+  readonly classId: string;
   readonly chassis: ChassisDefinition;
   readonly suspension: SuspensionDefinition;
   readonly steering: SteeringDefinition;
   readonly wheels: readonly WheelDefinition[];
-  readonly tire: TireDefinition;
+  readonly tireSet: TireSetDefinition;
+  readonly aero: AeroDefinition;
   readonly drivetrain: DrivetrainDefinition;
+  readonly defaultGearbox: DefaultGearboxMode;
+  readonly setup: CarSetupDefinition;
 }
 
 export const PROTOTYPE_CAR_DEFINITION: CarDefinition =
@@ -136,7 +193,8 @@ export function validateCarDefinition(input: unknown): CarDefinition {
   );
   if (schemaVersion !== CAR_SCHEMA_VERSION) {
     throw new Error(
-      `car.schemaVersion: expected ${CAR_SCHEMA_VERSION}, got ${schemaVersion}.`,
+      `car.schemaVersion: expected ${CAR_SCHEMA_VERSION}, got ${schemaVersion}. ` +
+        "Car schema v1 recordings are not migrated silently; re-record them with the current build.",
     );
   }
 
@@ -145,6 +203,7 @@ export function validateCarDefinition(input: unknown): CarDefinition {
     throw new Error("car.id: use lowercase letters, digits and hyphens.");
   }
   const name = readString(root, "name", "car.name");
+  const classId = readString(root, "classId", "car.classId");
   const chassis = validateChassis(asObject(root.chassis, "car.chassis"));
   const suspension = validateSuspension(
     asObject(root.suspension, "car.suspension"),
@@ -152,29 +211,62 @@ export function validateCarDefinition(input: unknown): CarDefinition {
   const steering = validateSteering(
     asObject(root.steering, "car.steering"),
   );
+  const drivetrainInput = asObject(root.drivetrain, "car.drivetrain");
   const layout = readEnum(
-    asObject(root.drivetrain, "car.drivetrain"),
+    drivetrainInput,
     "layout",
     ["fwd", "rwd", "awd"] as const,
     "car.drivetrain.layout",
   );
   const wheels = validateWheels(root.wheels, layout);
-  const tire = validateTire(asObject(root.tire, "car.tire"));
-  const drivetrain = validateDrivetrain(
-    asObject(root.drivetrain, "car.drivetrain"),
+  const tireSet = validateTireSet(
+    asObject(root.tireSet, "car.tireSet"),
   );
+  const aero = validateAero(asObject(root.aero, "car.aero"));
+  const drivetrain = validateDrivetrain(drivetrainInput);
+  const defaultGearbox = readEnum(
+    root,
+    "defaultGearbox",
+    ["auto", "manual"] as const,
+    "car.defaultGearbox",
+  );
+  const setupInput = asObject(root.setup, "car.setup");
+  const setup: CarSetupDefinition = {
+    defaults: validateCarSetupValues(
+      setupInput.defaults,
+      "car.setup.defaults",
+    ),
+    limits: validateCarSetupLimits(
+      setupInput.limits,
+      "car.setup.limits",
+    ),
+  };
 
-  return {
-    schemaVersion,
+  const car: CarDefinition = {
+    schemaVersion: CAR_SCHEMA_VERSION,
     id,
     name,
+    classId,
     chassis,
     suspension,
     steering,
     wheels,
-    tire,
+    tireSet,
+    aero,
     drivetrain,
+    defaultGearbox,
+    setup,
   };
+
+  // Validate the shipped defaults against the limits and tire set so a bad
+  // default cannot reach the simulation.
+  validateCarSetup(car, {
+    schemaVersion: 1,
+    carId: id,
+    ...setup.defaults,
+  });
+
+  return car;
 }
 
 function validateSteering(
@@ -360,7 +452,8 @@ function validateWheels(
         `car.wheels[${index}].steerable: front wheels steer and rear wheels do not in this schema version.`,
       );
     }
-    const shouldDrive = layout === "awd" || (layout === "fwd" ? index < 2 : index >= 2);
+    const shouldDrive =
+      layout === "awd" || (layout === "fwd" ? index < 2 : index >= 2);
     if (wheel.driven !== shouldDrive) {
       throw new Error(
         `car.wheels[${index}].driven: does not match ${layout} drivetrain layout.`,
@@ -371,54 +464,233 @@ function validateWheels(
   return wheels;
 }
 
-function validateTire(input: Record<string, unknown>): TireDefinition {
-  const pacejka = asObject(input.pacejka, "car.tire.pacejka");
-  return {
-    compound: readEnum(
-      input,
-      "compound",
-      ["street", "sport", "slick"] as const,
-      "car.tire.compound",
+function validateTireSet(
+  input: Record<string, unknown>,
+): TireSetDefinition {
+  const allowedRaw = asArray(
+    input.allowedCompounds,
+    "car.tireSet.allowedCompounds",
+  );
+  if (allowedRaw.length === 0) {
+    throw new Error("car.tireSet.allowedCompounds: need at least one compound.");
+  }
+  const allowedCompounds = allowedRaw.map((value, index) => {
+    if (typeof value !== "string") {
+      throw new Error(
+        `car.tireSet.allowedCompounds[${index}]: expected a string.`,
+      );
+    }
+    return readEnumValue(
+      value,
+      TIRE_COMPOUND_IDS,
+      `car.tireSet.allowedCompounds[${index}]`,
+    );
+  });
+  if (new Set(allowedCompounds).size !== allowedCompounds.length) {
+    throw new Error("car.tireSet.allowedCompounds: duplicate compound.");
+  }
+
+  const defaultCompound = readEnum(
+    input,
+    "defaultCompound",
+    TIRE_COMPOUND_IDS,
+    "car.tireSet.defaultCompound",
+  );
+  if (!allowedCompounds.includes(defaultCompound)) {
+    throw new Error(
+      "car.tireSet.defaultCompound: must be included in allowedCompounds.",
+    );
+  }
+
+  const pressureInput = asObject(
+    input.pressureRangeKPa,
+    "car.tireSet.pressureRangeKPa",
+  );
+  const pressureRangeKPa = {
+    front: readSetupRange(
+      pressureInput,
+      "front",
+      "car.tireSet.pressureRangeKPa.front",
     ),
-    pacejka: {
-      longitudinal: validatePacejka(
-        asObject(
-          pacejka.longitudinal,
-          "car.tire.pacejka.longitudinal",
-        ),
-        "car.tire.pacejka.longitudinal",
+    rear: readSetupRange(
+      pressureInput,
+      "rear",
+      "car.tireSet.pressureRangeKPa.rear",
+    ),
+  };
+
+  let gripScale: TireSetDefinition["gripScale"];
+  if (input.gripScale !== undefined) {
+    const gripInput = asObject(input.gripScale, "car.tireSet.gripScale");
+    gripScale = {
+      front: readOptionalNumber(
+        gripInput,
+        "front",
+        "car.tireSet.gripScale.front",
+        0.5,
+        1.5,
       ),
-      lateral: validatePacejka(
-        asObject(pacejka.lateral, "car.tire.pacejka.lateral"),
-        "car.tire.pacejka.lateral",
+      rear: readOptionalNumber(
+        gripInput,
+        "rear",
+        "car.tireSet.gripScale.rear",
+        0.5,
+        1.5,
+      ),
+    };
+  }
+
+  return {
+    allowedCompounds,
+    defaultCompound,
+    pressureRangeKPa,
+    ...(gripScale ? { gripScale } : {}),
+  };
+}
+
+function validateAero(input: Record<string, unknown>): AeroDefinition {
+  const groundEffectInput = asObject(
+    input.groundEffect,
+    "car.aero.groundEffect",
+  );
+  const minRideHeightM = readNumber(
+    groundEffectInput,
+    "minRideHeightM",
+    "car.aero.groundEffect.minRideHeightM",
+    0,
+    0.5,
+  );
+  const maxRideHeightM = readNumber(
+    groundEffectInput,
+    "maxRideHeightM",
+    "car.aero.groundEffect.maxRideHeightM",
+    0,
+    0.5,
+  );
+  if (maxRideHeightM <= minRideHeightM) {
+    throw new Error(
+      "car.aero.groundEffect.maxRideHeightM: must be greater than minRideHeightM.",
+    );
+  }
+
+  return {
+    dragCoefficient: readNumber(
+      input,
+      "dragCoefficient",
+      "car.aero.dragCoefficient",
+      0.05,
+      1.5,
+    ),
+    frontalAreaM2: readNumber(
+      input,
+      "frontalAreaM2",
+      "car.aero.frontalAreaM2",
+      0.5,
+      5,
+    ),
+    frontDownforceCoefficient: readNumber(
+      input,
+      "frontDownforceCoefficient",
+      "car.aero.frontDownforceCoefficient",
+      0,
+      5,
+    ),
+    rearDownforceCoefficient: readNumber(
+      input,
+      "rearDownforceCoefficient",
+      "car.aero.rearDownforceCoefficient",
+      0,
+      5,
+    ),
+    groundEffect: {
+      minRideHeightM,
+      maxRideHeightM,
+      frontGain: readNumber(
+        groundEffectInput,
+        "frontGain",
+        "car.aero.groundEffect.frontGain",
+        0,
+        2,
+      ),
+      rearGain: readNumber(
+        groundEffectInput,
+        "rearGain",
+        "car.aero.groundEffect.rearGain",
+        0,
+        2,
       ),
     },
-    rollingResistanceCoefficient: readNumber(
+  };
+}
+
+function validateDifferential(
+  input: Record<string, unknown>,
+): DifferentialDefinition {
+  const type = readEnum(
+    input,
+    "type",
+    ["open", "lsd"] as const,
+    "car.drivetrain.differential.type",
+  );
+  if (type === "open") {
+    return { type };
+  }
+  return {
+    type,
+    preloadNm: readNumber(
       input,
-      "rollingResistanceCoefficient",
-      "car.tire.rollingResistanceCoefficient",
+      "preloadNm",
+      "car.drivetrain.differential.preloadNm",
       0,
-      0.1,
+      5000,
     ),
-    relaxationLengthM: readNumber(
+    powerRampDeg: readNumber(
       input,
-      "relaxationLengthM",
-      "car.tire.relaxationLengthM",
-      0.01,
-      2,
+      "powerRampDeg",
+      "car.drivetrain.differential.powerRampDeg",
+      0,
+      90,
+    ),
+    coastRampDeg: readNumber(
+      input,
+      "coastRampDeg",
+      "car.drivetrain.differential.coastRampDeg",
+      0,
+      90,
     ),
   };
 }
 
-function validatePacejka(
-  input: Record<string, unknown>,
-  path: string,
-): PacejkaCoefficients {
+function validateTurbo(input: Record<string, unknown>): TurboDefinition {
   return {
-    b: readNumber(input, "b", `${path}.b`, 0.01),
-    c: readNumber(input, "c", `${path}.c`, 0.01),
-    d: readNumber(input, "d", `${path}.d`, 0.01),
-    e: readNumber(input, "e", `${path}.e`, -2, 2),
+    maxBoostBar: readNumber(
+      input,
+      "maxBoostBar",
+      "car.drivetrain.turbo.maxBoostBar",
+      0,
+      4,
+    ),
+    spoolRpm: readNumber(
+      input,
+      "spoolRpm",
+      "car.drivetrain.turbo.spoolRpm",
+      500,
+      10000,
+    ),
+    spoolTimeSeconds: readNumber(
+      input,
+      "spoolTimeSeconds",
+      "car.drivetrain.turbo.spoolTimeSeconds",
+      0.05,
+      5,
+    ),
+    torqueMultiplier: readNumber(
+      input,
+      "torqueMultiplier",
+      "car.drivetrain.turbo.torqueMultiplier",
+      1,
+      3,
+    ),
   };
 }
 
@@ -493,16 +765,10 @@ function validateDrivetrain(
   );
 
   const brakesInput = asObject(input.brakes, "car.drivetrain.brakes");
-  const differentialInput = asObject(
-    input.differential,
-    "car.drivetrain.differential",
-  );
-  const differentialType = readEnum(
-    differentialInput,
-    "type",
-    ["open"] as const,
-    "car.drivetrain.differential.type",
-  );
+  const turbo =
+    input.turbo === undefined
+      ? undefined
+      : validateTurbo(asObject(input.turbo, "car.drivetrain.turbo"));
 
   return {
     layout: readEnum(
@@ -516,6 +782,7 @@ function validateDrivetrain(
       redlineRpm,
       torqueCurve,
     },
+    ...(turbo ? { turbo } : {}),
     gearbox: {
       gearRatios,
       reverseRatio: readNumber(
@@ -566,10 +833,38 @@ function validateDrivetrain(
         0,
       ),
     },
-    differential: {
-      type: differentialType,
-    },
+    differential: validateDifferential(
+      asObject(input.differential, "car.drivetrain.differential"),
+    ),
   };
+}
+
+function readSetupRange(
+  input: Record<string, unknown>,
+  key: string,
+  path: string,
+): SetupRange {
+  const value = asObject(input[key], path);
+  const min = readNumber(value, "min", `${path}.min`);
+  const max = readNumber(value, "max", `${path}.max`);
+  const step = readNumber(value, "step", `${path}.step`, 0);
+  if (min >= max || step <= 0) {
+    throw new Error(`${path}: expected min < max and step > 0.`);
+  }
+  return { min, max, step };
+}
+
+function readOptionalNumber(
+  input: Record<string, unknown>,
+  key: string,
+  path: string,
+  min: number,
+  max: number,
+): number | undefined {
+  if (input[key] === undefined) {
+    return undefined;
+  }
+  return readNumber(input, key, path, min, max);
 }
 
 function asObject(
@@ -680,6 +975,17 @@ function readEnum<const T extends readonly string[]>(
 ): T[number] {
   const value = input[key];
   if (typeof value !== "string" || !allowed.includes(value)) {
+    throw new Error(`${path}: expected one of ${allowed.join(", ")}.`);
+  }
+  return value as T[number];
+}
+
+function readEnumValue<const T extends readonly string[]>(
+  value: string,
+  allowed: T,
+  path: string,
+): T[number] {
+  if (!allowed.includes(value)) {
     throw new Error(`${path}: expected one of ${allowed.join(", ")}.`);
   }
   return value as T[number];

@@ -4,9 +4,9 @@ Browser driving game. Next.js is the shell; the driving engine runs in WebGPU (W
 
 ## Hard rules (never break)
 
-1. **Never commit, push, tag, amend, rebase, or stash.** Do not run `git commit`, `git push`, `git add` followed by a commit, or any history-changing command. Leave all changes uncommitted in the working tree. I review and commit myself.
+1. **Commit and push completed work, with a real description.** You may run `git commit` and `git push` on the current branch. Every commit must include a descriptive message body explaining what changed and why. Do not add `Co-authored-by` trailers or any other author/attribution trailer. Do not amend, rebase, tag, or stash unless I explicitly ask.
    - Read-only git is fine: `git status`, `git diff`, `git log`.
-   - At the end of each milestone, tell me what changed and suggest a commit message in your reply. Do not run it.
+   - At the end of each milestone, tell me what changed, the commit hash, and whether the push succeeded.
 2. **Plan first.** For any task larger than a small fix, post a short plan (files touched, approach, risks) and wait for my confirmation before writing code.
 3. **Never delete or overwrite files outside the task's scope.** No destructive commands (`rm -rf`, `git reset --hard`, `git clean`, force anything) without explicit approval.
 4. **Do not add dependencies** without asking. Say what it is, why, and its size.

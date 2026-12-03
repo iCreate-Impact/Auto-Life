@@ -16,10 +16,14 @@ export {
   validateCarDefinition,
 } from "./carDefinition";
 export type {
+  AeroDefinition,
   BrakeDefinition,
   CarDefinition,
+  CarSetupDefinition,
   CarWheelId,
   ChassisDefinition,
+  DefaultGearboxMode,
+  DifferentialDefinition,
   DrivetrainDefinition,
   DrivetrainLayout,
   EngineDefinition,
@@ -29,12 +33,133 @@ export type {
   SteeringDefinition,
   SuspensionDefinition,
   TireCompound,
-  TireDefinition,
+  TireSetDefinition,
+  TurboDefinition,
   Vec3,
   WheelDefinition,
 } from "./carDefinition";
-export { NEUTRAL_INPUT, sanitizeInputFrame } from "./input";
+export {
+  CAR_SETUP_VERSION,
+  createDefaultSetup,
+  hashCarSetup,
+  validateCarSetup,
+  validateCarSetupLimits,
+  validateCarSetupValues,
+} from "./carSetup";
+export type {
+  AxlePair,
+  AxleRange,
+  CarSetup,
+  CarSetupLimits,
+  CarSetupValues,
+  GearRatioLimits,
+  SetupRange,
+} from "./carSetup";
+export {
+  CAR_DIMENSIONS,
+  carDimensionsById,
+} from "./carDimensions";
+export type { CarDimensions } from "./carDimensions";
+export { TIRE_COMPOUND_IDS, TIRE_COMPOUNDS } from "./tireCompounds";
+export type {
+  TireCompoundDefinition,
+  TireCoreThermalDefinition,
+  TirePressureDefinition,
+  TireSurfaceThermalDefinition,
+  TireThermalDefinition,
+  TireWearDefinition,
+} from "./tireCompounds";
+export {
+  INPUT_AXIS_STEPS,
+  INPUT_QUANTIZATION,
+  NEUTRAL_INPUT,
+  quantizeAxis,
+  sanitizeInputFrame,
+} from "./input";
 export type { GearboxMode, InputFrame } from "./input";
+export {
+  sampleTrackSpline,
+  type TrackSample,
+  type TrackSamplingResult,
+} from "./trackGeometry";
+export {
+  TRACK_INTERPOLATION,
+  TRACK_SCHEMA_VERSION,
+} from "./trackDefinition";
+export type {
+  TrackBounds,
+  TrackControlPoint,
+  TrackDefinition,
+  TrackGate,
+  TrackGateKind,
+  TrackKerb,
+  TrackKind,
+  TrackPitLane,
+  TrackRacingLinePoint,
+  TrackSector,
+  TrackSide,
+  TrackSplineDefinition,
+  TrackSurfaceKind,
+  TrackSurfaceZone,
+  TrackWall,
+} from "./trackDefinition";
+export { validateTrackDefinition } from "./trackValidation";
+export { LAP_SCHEMA_VERSION } from "./lap";
+export type {
+  LapInvalidReason,
+  LapSummary,
+  SectorTime,
+  SessionKind,
+} from "./lap";
+export { SESSION_SCHEMA_VERSION } from "./session";
+export type {
+  SessionPhase,
+  SessionRules,
+  SessionSnapshot,
+} from "./session";
+export {
+  createGhostPoseTrack,
+  GHOST_POSE_SAMPLE_HZ,
+  GHOST_POSE_TRACK_VERSION,
+  GHOST_SCHEMA_VERSION,
+  ghostPoseTrackBytes,
+} from "./ghost";
+export type {
+  GhostDefinition,
+  GhostPoseColumns,
+  GhostPoseSample,
+  GhostPoseTrack,
+} from "./ghost";
+export {
+  createTelemetryLap,
+  TELEMETRY_RECORDING_VERSION,
+  TELEMETRY_SURFACE_CODES,
+  TELEMETRY_WHEEL_COUNT,
+  TELEMETRY_WHEEL_STRIDE,
+  telemetryLapBytes,
+  telemetryWheelIndex,
+} from "./telemetryRecording";
+export type {
+  TelemetryColumns,
+  TelemetryLap,
+  TelemetryLapDebugJson,
+  TelemetryLapMeta,
+  TelemetrySurfaceCode,
+} from "./telemetryRecording";
+export {
+  ASSET_MANIFEST_SCHEMA_VERSION,
+  computeAssetManifestBuildId,
+  validateAssetManifest,
+} from "./assetManifest";
+export type {
+  AssetBounds,
+  AssetEntry,
+  AssetKind,
+  AssetManifest,
+  AssetMeta,
+  AssetZone,
+  AssetZoneKind,
+} from "./assetManifest";
 export {
   applyDeadzone,
   applyResponseCurve,

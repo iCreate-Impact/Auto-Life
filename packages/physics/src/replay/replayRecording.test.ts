@@ -87,6 +87,53 @@ describe("input replay", () => {
     simulation.dispose();
   });
 
+  it("rejects a v3 recording that embeds car schema v1", () => {
+    const simulation = new RapierVehicleSimulation();
+    const recorder = new InputRecorder();
+    recorder.start(simulation, PROTOTYPE_CAR_DEFINITION);
+    for (let tick = 1; tick <= 10; tick += 1) {
+      const input = sanitizeInputFrame({ throttle: 0.2 }, tick);
+      simulation.setInput(input);
+      simulation.step();
+      recorder.record(simulation.tick, input);
+    }
+    const recording = recorder.finish(simulation);
+    const oldCar = {
+      ...recording.car,
+      schemaVersion: 1,
+    } as unknown as SimReplayRecording["car"];
+    const broken: SimReplayRecording = { ...recording, car: oldCar };
+
+    expect(() => replayRecording(broken)).toThrow(
+      /car schema v1.*requires v2.*re-record/i,
+    );
+
+    simulation.dispose();
+  });
+
+  it("rejects pre-v3 replay recordings instead of reinterpreting them", () => {
+    const simulation = new RapierVehicleSimulation();
+    const recorder = new InputRecorder();
+    recorder.start(simulation, PROTOTYPE_CAR_DEFINITION);
+    for (let tick = 1; tick <= 10; tick += 1) {
+      const input = sanitizeInputFrame({ throttle: 0.2 }, tick);
+      simulation.setInput(input);
+      simulation.step();
+      recorder.record(simulation.tick, input);
+    }
+    const recording = recorder.finish(simulation);
+    const broken = {
+      ...recording,
+      v: 2,
+    } as unknown as SimReplayRecording;
+
+    expect(() => replayRecording(broken)).toThrow(
+      /Unsupported replay version: 2/,
+    );
+
+    simulation.dispose();
+  });
+
   it("rejects a recording with a missing tick", () => {
     const simulation = new RapierVehicleSimulation();
     const recorder = new InputRecorder();

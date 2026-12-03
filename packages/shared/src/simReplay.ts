@@ -5,9 +5,9 @@
  */
 
 import type { CarDefinition } from "./carDefinition";
-import type { GearboxMode, InputFrame } from "./input";
+import { INPUT_QUANTIZATION, type GearboxMode, type InputFrame } from "./input";
 
-export const SIM_REPLAY_VERSION = 2;
+export const SIM_REPLAY_VERSION = 3;
 export const SIM_REPLAY_HASH_ALGORITHM = "fnv1a64-json-v1";
 
 export interface VehicleWheelDeterministicState {
@@ -55,6 +55,7 @@ export interface SimReplayFrame {
 export interface SimReplayRecording {
   v: typeof SIM_REPLAY_VERSION;
   simTickHz: number;
+  inputQuantization: typeof INPUT_QUANTIZATION;
   car: CarDefinition;
   hashAlgorithm: typeof SIM_REPLAY_HASH_ALGORITHM;
   initialState: VehicleDeterministicState;
