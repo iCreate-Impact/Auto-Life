@@ -1,7 +1,12 @@
-import { GROUND_SIZE_M, WORLD_OBSTACLES } from "@auto-life/shared";
+import {
+  GROUND_SIZE_M,
+  WORLD_OBSTACLES,
+  type TrackDefinition,
+} from "@auto-life/shared";
 import * as THREE from "three/webgpu";
 
 import { createCheckerTexture, type GroundCanvas } from "./checkerTexture";
+import { createTrackVisual } from "./trackVisual";
 import type { QualitySettings } from "./types";
 
 const HORIZON_COLOR = 0xa8c6df;
@@ -17,7 +22,7 @@ export class TrackEnvironment {
   private readonly groundTexture: THREE.CanvasTexture<GroundCanvas>;
   private shadowMapSize = 0;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, track?: TrackDefinition) {
     this.scene = scene;
     scene.background = new THREE.Color(HORIZON_COLOR);
     scene.fog = new THREE.Fog(HORIZON_COLOR, 70, 160);
@@ -45,9 +50,15 @@ export class TrackEnvironment {
     scene.add(this.sun.target);
 
     this.groundTexture = createCheckerTexture();
-    scene.add(createGround(this.groundTexture));
-    for (const obstacle of WORLD_OBSTACLES) {
-      scene.add(createObstacle(obstacle));
+    const ground = createGround(this.groundTexture);
+    ground.position.y = track ? -0.12 : 0;
+    scene.add(ground);
+    if (track) {
+      scene.add(createTrackVisual(track));
+    } else {
+      for (const obstacle of WORLD_OBSTACLES) {
+        scene.add(createObstacle(obstacle));
+      }
     }
   }
 

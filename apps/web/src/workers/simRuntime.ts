@@ -11,6 +11,7 @@ import {
   createSimTelemetry,
   createTimedSimSnapshot,
   NEUTRAL_INPUT,
+  PLACEHOLDER_TRACK,
   PROTOTYPE_CAR_DEFINITION,
   RENDER_STATE_HZ,
   SIM_DT_SECONDS,
@@ -192,6 +193,8 @@ export function startSimWorker(scope: SimWorkerScope): void {
     simulation = new RapierVehicleSimulation(
       PROTOTYPE_CAR_DEFINITION,
       carSetup,
+      undefined,
+      { track: PLACEHOLDER_TRACK },
     );
     simulation.setInput(latestInput);
     runner = new SimulationRunner({
@@ -326,7 +329,10 @@ export function startSimWorker(scope: SimWorkerScope): void {
       }
       case "sim/replay": {
         try {
-          const result = replayRecording(message.recording);
+          const result = replayRecording(
+            message.recording,
+            PLACEHOLDER_TRACK,
+          );
           scope.postMessage({
             v: SIM_PROTOCOL_VERSION,
             type: "sim/replay-result",

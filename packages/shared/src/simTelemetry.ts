@@ -5,8 +5,9 @@
 
 import type { GearboxMode } from "./input";
 import { SIM_WHEEL_COUNT } from "./simState";
+import type { TrackSurfaceKind } from "./trackDefinition";
 
-export const SIM_TELEMETRY_VERSION = 3;
+export const SIM_TELEMETRY_VERSION = 4;
 
 export interface SimTireTelemetry {
   wheelIndex: number;
@@ -22,6 +23,7 @@ export interface SimTireTelemetry {
   pressureKPa: number;
   wear01: number;
   contact: boolean;
+  surface: TrackSurfaceKind;
 }
 
 export interface SimTelemetry {
@@ -54,6 +56,7 @@ export function createTireTelemetry(): SimTireTelemetry {
     pressureKPa: 0,
     wear01: 0,
     contact: false,
+    surface: "asphalt",
   };
 }
 

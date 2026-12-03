@@ -104,6 +104,13 @@ export type {
   TrackWall,
 } from "./trackDefinition";
 export { validateTrackDefinition } from "./trackValidation";
+export { PLACEHOLDER_TRACK } from "./tracks/placeholderTrack";
+export { buildTrackMesh } from "./trackMesh";
+export type {
+  TrackMeshData,
+  TrackMeshSection,
+  TrackMeshSet,
+} from "./trackMesh";
 export { LAP_SCHEMA_VERSION } from "./lap";
 export type {
   LapInvalidReason,

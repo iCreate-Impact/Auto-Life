@@ -26,6 +26,8 @@ import {
   type SimTelemetry,
   type SuspensionDefinition,
   type TireCompoundDefinition,
+  type TrackDefinition,
+  type TrackSurfaceKind,
   type VehicleDeterministicState,
   type WheelDefinition,
 } from "@auto-life/shared";
@@ -65,6 +67,11 @@ import {
   type TireGripScales,
   type TireThermalState,
 } from "../vehicle/TireThermal";
+import { createTrackColliders } from "../track/TrackColliders";
+import {
+  surfaceGripScale,
+  surfaceRollingResistanceScale,
+} from "../track/surfaces";
 import type { Simulation } from "./types";
 
 const GRAVITY: Vector = { x: 0, y: -9.81, z: 0 };
@@ -86,6 +93,17 @@ const AIR_DENSITY_KG_PER_M3 = 1.225;
 export interface RapierVehicleSimulationOptions {
   /** Keep the Phase 0 debug obstacle blocks. Defaults to true. */
   readonly includeWorldObstacles?: boolean;
+  /** Optional rolling-start speed along the car's forward axis. */
+  readonly initialSpeedMs?: number;
+  /**
+   * Optional initial tire temperature for benchmark/replay probes. This is
+   * applied uniformly to all four tires after the normal ambient setup.
+   */
+  readonly initialTireTemperatureC?: number;
+  /** Optional uniform initial tire wear for benchmark/replay probes. */
+  readonly initialTireWear01?: number;
+  /** Optional circuit colliders. Defaults to the Phase 0 flat test ground. */
+  readonly track?: TrackDefinition;
 }
 
 interface WheelRuntime {
@@ -122,6 +140,9 @@ interface WheelRuntime {
   longitudinalForceN: number;
   lateralForceN: number;
   frictionUsage: number;
+  surface: TrackSurfaceKind;
+  surfaceGripScale: number;
+  surfaceRollingResistanceScale: number;
 }
 
 /**
@@ -142,6 +163,10 @@ export class RapierVehicleSimulation implements Simulation {
   private readonly rearSuspension: SuspensionDefinition;
   private readonly hooks: VehicleExtensionHooks;
   private readonly world: World;
+  private readonly surfaceByColliderHandle = new Map<
+    number,
+    TrackSurfaceKind
+  >();
   private readonly chassis: RigidBody;
   private readonly wheels: WheelRuntime[];
   private readonly drivenWheelIndices: number[];
@@ -205,11 +230,35 @@ export class RapierVehicleSimulation implements Simulation {
     this.world.timestep = SIM_DT_SECONDS;
     this.world.numSolverIterations = SOLVER_ITERATIONS;
 
-    this.createStaticWorld(options.includeWorldObstacles ?? true);
-    this.chassis = this.createChassis();
+    this.createStaticWorld(
+      options.includeWorldObstacles ?? true,
+      options.track,
+    );
+    this.chassis = this.createChassis(options.initialSpeedMs ?? 0);
     this.wheels = car.wheels.map((wheel, index) =>
       createWheelRuntime(wheel, index, this.setup, this.tire, car),
     );
+    if (
+      options.initialTireTemperatureC !== undefined ||
+      options.initialTireWear01 !== undefined
+    ) {
+      for (const wheel of this.wheels) {
+        if (options.initialTireTemperatureC !== undefined) {
+          initializeTireThermal(
+            wheel.thermal,
+            this.tire,
+            wheel.thermal.coldPressureKPa,
+            options.initialTireTemperatureC,
+          );
+        }
+        if (options.initialTireWear01 !== undefined) {
+          wheel.thermal.wear01 = Math.min(
+            1,
+            Math.max(0, options.initialTireWear01),
+          );
+        }
+      }
+    }
     const frontLeft = car.wheels[0];
     const frontRight = car.wheels[1];
     const rearLeft = car.wheels[2];
@@ -382,6 +431,7 @@ export class RapierVehicleSimulation implements Simulation {
       wheelOut.pressureKPa = wheel.thermal.pressureKPa;
       wheelOut.wear01 = wheel.thermal.wear01;
       wheelOut.contact = wheel.contact;
+      wheelOut.surface = wheel.surface;
     }
   }
 
@@ -429,11 +479,22 @@ export class RapierVehicleSimulation implements Simulation {
     this.world.free();
   }
 
-  private createStaticWorld(includeObstacles: boolean): void {
+  private createStaticWorld(
+    includeObstacles: boolean,
+    track?: TrackDefinition,
+  ): void {
+    if (track) {
+      const colliders = createTrackColliders(this.world, track);
+      for (const [handle, surface] of colliders.surfaceByColliderHandle) {
+        this.surfaceByColliderHandle.set(handle, surface);
+      }
+      return;
+    }
+
     const ground = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.fixed().setTranslation(0, -0.5, 0),
     );
-    this.world.createCollider(
+    const groundCollider = this.world.createCollider(
       RAPIER.ColliderDesc.cuboid(
         GROUND_SIZE_M * 0.5,
         0.5,
@@ -443,6 +504,7 @@ export class RapierVehicleSimulation implements Simulation {
         .setRestitution(0),
       ground,
     );
+    this.surfaceByColliderHandle.set(groundCollider.handle, "asphalt");
 
     if (!includeObstacles) {
       return;
@@ -454,7 +516,7 @@ export class RapierVehicleSimulation implements Simulation {
           ...obstacle.positionM,
         ),
       );
-      this.world.createCollider(
+      const collider = this.world.createCollider(
         RAPIER.ColliderDesc.cuboid(
           halfWidth,
           halfHeight,
@@ -462,10 +524,11 @@ export class RapierVehicleSimulation implements Simulation {
         ).setFriction(0.9),
         body,
       );
+      this.surfaceByColliderHandle.set(collider.handle, "asphalt");
     }
   }
 
-  private createChassis(): RigidBody {
+  private createChassis(initialSpeedMs: number): RigidBody {
     const halfYaw = CAR_SPAWN.yawRad * 0.5;
     const body = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic()
@@ -476,6 +539,7 @@ export class RapierVehicleSimulation implements Simulation {
           z: 0,
           w: cos(halfYaw),
         })
+        .setLinvel(0, 0, initialSpeedMs)
         .setLinearDamping(this.car.chassis.linearDamping)
         .setAngularDamping(this.car.chassis.angularDamping)
         .setCanSleep(false)
@@ -743,6 +807,11 @@ export class RapierVehicleSimulation implements Simulation {
     }
 
     wheel.contact = true;
+    wheel.surface =
+      this.surfaceByColliderHandle.get(hit.collider.handle) ?? "asphalt";
+    wheel.surfaceGripScale = surfaceGripScale(wheel.surface);
+    wheel.surfaceRollingResistanceScale =
+      surfaceRollingResistanceScale(wheel.surface);
     copyVector(wheel.normal, hit.normal);
     wheel.compressionM = compressionFromRayDistance(
       suspension.restLengthM,
@@ -840,8 +909,13 @@ export class RapierVehicleSimulation implements Simulation {
     wheel.hadContact = true;
 
     const gripLongitudinal =
-      wheel.gripScales.longitudinal * wheel.gripScale;
-    const gripLateral = wheel.gripScales.lateral * wheel.gripScale;
+      wheel.gripScales.longitudinal *
+      wheel.gripScale *
+      wheel.surfaceGripScale;
+    const gripLateral =
+      wheel.gripScales.lateral *
+      wheel.gripScale *
+      wheel.surfaceGripScale;
     const tire = computeTireForces({
       normalLoadN: wheel.normalLoadN,
       slipRatio: wheel.slipRatio,
@@ -854,6 +928,7 @@ export class RapierVehicleSimulation implements Simulation {
     const rollingResistance =
       this.tire.rollingResistanceCoefficient *
       wheel.normalLoadN *
+      wheel.surfaceRollingResistanceScale *
       clamp(vLong / 2, -1, 1);
     const toeDragN =
       Math.abs(wheel.toeRad) *
@@ -1173,6 +1248,9 @@ function createWheelRuntime(
     longitudinalForceN: 0,
     lateralForceN: 0,
     frictionUsage: 0,
+    surface: "asphalt",
+    surfaceGripScale: 1,
+    surfaceRollingResistanceScale: 1,
   };
 }
 

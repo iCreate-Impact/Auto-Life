@@ -1,4 +1,8 @@
-import type { QualityTier, SimTelemetry } from "@auto-life/shared";
+import {
+  PLACEHOLDER_TRACK,
+  type QualityTier,
+  type SimTelemetry,
+} from "@auto-life/shared";
 import * as THREE from "three/webgpu";
 import { WebGPURenderer } from "three/webgpu";
 
@@ -177,7 +181,7 @@ export async function initSceneRenderer(
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 800);
-    const environment = new TrackEnvironment(scene);
+    const environment = new TrackEnvironment(scene, PLACEHOLDER_TRACK);
     environment.applyQuality(quality);
 
     const car = new CarVisual(PROTOTYPE_CAR_VISUAL);

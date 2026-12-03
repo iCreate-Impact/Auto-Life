@@ -157,6 +157,7 @@ export function DebugOverlay() {
               <th>Fx / Fy</th>
               <th>Use</th>
               <th>Surface</th>
+              <th>Surf °C</th>
               <th>Core</th>
               <th>Pressure</th>
               <th>Wear</th>
@@ -176,6 +177,7 @@ export function DebugOverlay() {
                     {format((wheel?.lateralForceN ?? 0) / 1000, 2)} kN
                   </td>
                   <td>{format((wheel?.frictionUsage ?? 0) * 100, 0)}%</td>
+                  <td>{wheel?.surface ?? "-"}</td>
                   <td>{format(wheel?.surfaceTempC, 0)} °C</td>
                   <td>{format(wheel?.coreTempC, 0)} °C</td>
                   <td>{format(wheel?.pressureKPa, 0)} kPa</td>

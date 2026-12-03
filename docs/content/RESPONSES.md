@@ -8,8 +8,17 @@ M1 is implemented: tire surface/core temperature, pressure and wear now affect
 grip; every `CarSetup` field is applied and measured; replay records the
 effective setup; determinism guards cover the non-trig math family; and the
 Chromium-only Playwright boot smoke passes with `render=main&state=messages`.
-Track meshes, the loader spike, ghost integration and the four-car roster are
-still ahead.
+
+M2a is implemented and stopped for review: the `test-loop` placeholder circuit,
+shared road/kerb/wall mesh, sampled-track Rapier colliders, surface grip/rolling
+mapping, renderer track, replay-track wiring and telemetry v4 surface field are
+in the working tree. See [`PHASE2A_REPORT.md`](../PHASE2A_REPORT.md) and
+[`FEEL_TUNING.md`](../FEEL_TUNING.md). The work is not committed yet.
+
+The Kestrel loader spike is still blocked: `apps/web/public/assets/manifest.json`
+is empty and this checkout contains no GLB, KTX2, image or audio assets. A
+fetched `origin` and found no B merge after `353e67e`; local `main` and
+`origin/main` are identical.
 
 ## Files in the handoff
 
@@ -30,6 +39,19 @@ Shared schemas and validators:
 - `packages/shared/src/input.ts` — 16-bit effective-input quantization
 - `packages/shared/src/simReplay.ts` — replay v3
 - `packages/shared/src/index.ts` — public exports
+
+M2a additions on the working tree:
+
+- `packages/shared/src/tracks/placeholderTrack.ts` — `test-loop` v1, 558.130685 m
+- `packages/shared/src/trackMesh.ts` — pure road/kerb/wall mesh builder
+- `packages/physics/src/track/TrackColliders.ts` — road/kerb trimeshes, grass slab, wall cuboids, collider→surface map
+- `packages/physics/src/track/surfaces.ts` — surface grip and rolling-resistance multipliers
+- `packages/engine/src/render/trackVisual.ts` — placeholder render mesh
+- `packages/shared/src/simTelemetry.ts` — telemetry v4 with per-wheel `surface`
+- `packages/physics/src/track/TrackColliders.test.ts` — ray classification and car-on-track integration
+- `packages/physics/src/sim/stintBenchmark.test.ts` — cold/warm/worn ten-lap benchmark
+- `docs/FEEL_TUNING.md` — tunable ranges and stint data
+- `docs/PHASE2A_REPORT.md` — M2a validation and known gaps
 
 Tests cover the car v2 migration, setup validation, spline sampling, track
 validation, manifest metadata, telemetry allocation, ghost pose tracks, and
@@ -96,6 +118,25 @@ these win. Do not change hardpoints without an explicit response here.
   Positive banking raises the left edge.
 - `trackValidation.ts` checks gates and zones against the sampled length.
 
+## Placeholder track handoff
+
+`PLACEHOLDER_TRACK` is exported from `@auto-life/shared` and is the current
+track for the game worker and renderer:
+
+- id `test-loop`, revision `1`, kind `circuit`, closed.
+- 558.130685 m sampled length; first and last samples are the same point.
+- 14 m asphalt width; positive 0.18 rad bank on the right-hander; kerbs and
+  walls on both sides; start-finish plus two sector gates.
+- Physics uses `createTrackColliders`; rendering uses `createTrackVisual`, both
+  consuming `buildTrackMesh` from the sampled centreline.
+- Surface mapping is per collider: asphalt, kerb, concrete and grass. The
+  placeholder has one asphalt zone. Mixed `track.surfaces` zones beyond asphalt
+  are validated but not split into separate collider sections yet.
+
+B can build track-independent kit against this id and scale. Final track art
+must keep the sampled centreline, width/banking and `sM` mapping; do not replace
+the collider road with a visual-only mesh.
+
 ## Car setup schema
 
 `CarSetup` v1 is serializable and validated against the car's limits:
@@ -143,11 +184,15 @@ Accepted `meta` fields: `lod`, `group`, `triangles`, `drawCalls`, `boundsM`,
 `boundsM` is `{ min: [x,y,z], max: [x,y,z] }`. `wheelNodes` must contain
 exactly the four real ids above; `FL`/`FR`/`RL`/`RR` are rejected.
 
-Loader requirements: the game will wire `KTX2Loader` (the basis transcoder
-files live in `public/` and A owns them) and `MeshoptDecoder`. B's cars use
-KTX2 textures and meshopt compression, so both are required. When the Kestrel
-GLB arrives, A will run a minimal loader spike on WebGPU and WebGL2 and report
-whether KTX2 and meshopt work. Cars 2–4 are gated on that result.
+Loader requirements: the game will wire `KTX2Loader` and `MeshoptDecoder`. B's
+cars use KTX2 textures and meshopt compression, so both are required. When the
+Kestrel GLB arrives, A will run a minimal loader spike on WebGPU and WebGL2 and
+report whether KTX2 and meshopt work. Cars 2–4 are gated on that result.
+
+As of this M2a stop, `apps/web/public/assets/manifest.json` still has empty
+`assets` and `zones`, no GLB/KTX2 file exists in the checkout, and
+`apps/web/public/basis/` is absent. The loader spike has therefore not run and
+there is no backend result to report yet.
 
 ## Ghost and telemetry
 
@@ -177,16 +222,16 @@ whether KTX2 and meshopt work. Cars 2–4 are gated on that result.
 
 | ID | A answer |
 | --- | --- |
-| R1 | Blocked on the actual GLB. `apps/web/public/assets/manifest.json` still has empty `assets`/`zones`, so there is no Kestrel file to load. When `kestrel-240.lod0.glb` and its manifest entry land, A will run the KTX2 + meshopt spike on WebGPU and WebGL2 and report backend results. |
+| R1 | Still blocked on the actual GLB and loader prerequisites. Re-checked `apps/web/public/assets/manifest.json`; it still has empty `assets`/`zones`. The checkout has no `.glb`, `.gltf`, `.ktx2`, image or audio files outside dependencies, and `apps/web/public/basis/` does not exist yet, so even the KTX2 transcoder files are absent. A cannot run the KTX2 + meshopt loader spike on either backend until B delivers `kestrel-240.lod0.glb` plus its manifest entry and A adds the transcoder/loader wiring. |
 | R2 | Confirmed. The GLB wheel node origin is the wheel centre, and its full-droop local translation is `hardpointM - [0, restLengthM, 0]`. The runtime owns the suspension offset: it positions the node from `suspensionCompressionM` and the current rest length. Do not bake a second offset into the GLB. The car root is the chassis/rigid-body origin; no extra visual root offset is applied. A setup `rideHeightM` changes the rest length, not the authored hardpoint. B's formula in `CAR_SPECS.md` is correct. |
-| R4 | Track schema v1 is stable. The 70 m/s, 12° banked-road spike passed on a Rapier trimesh with CCD, so M2a will use a sampled-track trimesh surface plus cuboid/trimesh walls and kerbs. Next is the placeholder circuit, surface mapping and track id/mesh handoff. No final track-specific art should start until that handoff. |
-| R7 | Accepted field list. Store publication stays at 10–30 Hz and is not per frame. A will publish exact store field names and units with the HUD milestone; B can build components against mock data now. Current telemetry already carries tyre surface/core °C, pressure kPa, wear 0..1 and aero loads N. |
+| R4 | **Placeholder track delivered.** `PLACEHOLDER_TRACK` (`test-loop`, revision 1) is a valid closed circuit, 558.130685 m long, with a banked section, kerbs, walls and three sector gates. `buildTrackMesh` is the shared pure mesh builder, and `createTrackColliders` produces the road/kerb trimeshes, grass slab and wall cuboids with a collider→surface map. Rendering and physics use the same sampled centreline. It has been loaded on both WebGL2 and WebGPU; WebGL2 was also driven under throttle with all four wheels on asphalt and no page errors. See `PHASE2A_REPORT.md`. B can build to the `test-loop` id/scale now. Final B track art must keep the sampled centreline and `sM` mapping; visual-only geometry cannot replace the collider surface. |
+| R7 | Accepted field list. Store publication stays at 10–30 Hz and is not per frame. Exact HUD store field names and units are still not final because lap/sector, fuel, minimap and pit state do not exist yet (M2b/M3). Telemetry v4 now carries wheel `surface` in addition to slip, load, force, friction use, surface/core °C, pressure kPa, wear 0..1 and aero loads N; snapshot carries speed m/s, yaw rate rad/s and wheel contact. B can mock the full requested list; A will freeze names with the HUD milestone. |
 | R8 | A owns routes, persistence, the production `/dev/ui` gate and garage/car-select state. B can use mock state until the menu milestone; no B-owned route should become the source of truth. |
 | R9 | A will publish audio event names and the AudioWorklet/mixer boundary with the audio milestone. B should keep loop/rpm metadata in manifest `meta` using the accepted fields meanwhile. |
-| R10 | B's `/assets/` relative paths are correct. The web loader/resolver and loading state are not exposed yet; A will add them with the asset-loader integration and keep them manifest-driven. Do not hard-code absolute origins. |
+| R10 | B's `/assets/` relative paths are correct. The web loader/resolver and loading state are still not exposed; M2a added the track mesh but not an asset loader. A will add the resolver with the asset-loader integration and keep it manifest-driven. Do not hard-code absolute origins. The manifest is still empty, so any A-side loader test with real URLs remains blocked on B. |
 | R13 | The loader consumes the four values in `meta.wheelNodes`; node names do not have to match those values. B using the exact ids for both is safe and preferred. |
 | R14 | `meta.group` is an opaque grouping string. The loader filters by `kind` and groups by the string; it does not assume `car.`/`track.`/`.prop`. B's convention is accepted. |
-| R5 | Sky/time-of-day is not published yet. It belongs with the track/environment milestone; B can supply data-only values once A publishes the preset shape. |
+| R5 | Sky/time-of-day is not published yet. It remains part of the track/environment milestone; no preset schema has been added in M2a. B should continue to supply data-only values only after A publishes the shape. |
 | R3, R6, R11, R12 | Already answered and aligned; no change. |
 
 ## Requests to B
@@ -200,3 +245,6 @@ whether KTX2 and meshopt work. Cars 2–4 are gated on that result.
 4. Do not edit `public/basis/` or the loader integration; those are A-owned.
 5. Use this file for schema questions. `docs/content/REQUESTS.md` is B-owned;
    A will answer here.
+6. Build track-independent kit against `test-loop` if needed, but keep the
+   sampled centreline and `sM` mapping. Do not deliver a visual-only collision
+   surface.
