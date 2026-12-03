@@ -1,8 +1,8 @@
 # Phase 1 Report
 
-Status: **M1 complete; M2a not started.** Phase 1 as a whole (circuit,
-hillclimb, four cars, ghosts, sector timing, telemetry, content integration)
-is not complete.
+Status: **M1 complete; M2a collider spike complete, M2a implementation not
+started.** Phase 1 as a whole (circuit, hillclimb, four cars, ghosts, sector
+timing, telemetry, content integration) is not complete.
 
 ## M1 delivered
 
@@ -50,6 +50,18 @@ is not complete.
 - The debug overlay now shows aero drag, front/rear downforce, tire surface and
   core temperature, hot pressure and wear.
 
+### M2a collider spike
+
+- Built a 300 m, 12° banked road as a Rapier trimesh.
+- Ran a 1,200 kg car-sized body at 70 m/s over it for 2 seconds at 120 Hz with
+  continuous collision detection enabled.
+- The body stayed on the surface: no tunneling, no lost contacts, no NaNs, and
+  it covered more than 100 m.
+- **Chosen approach:** sampled-track trimesh for the driving surface, CCD on
+  the car, and separate cuboid/trimesh colliders for walls and kerbs. This
+  supports arbitrary banking, elevation and overpasses; a heightfield would
+  not.
+
 ## Verification
 
 Run on `main` after the M1 changes:
@@ -58,7 +70,7 @@ Run on `main` after the M1 changes:
 | --- | --- |
 | `pnpm typecheck` | Pass |
 | `pnpm lint` | Pass |
-| `pnpm test` | 23 files, 104 tests pass |
+| `pnpm test` | 24 files, 105 tests pass |
 | `pnpm test:e2e` | 1 Chromium boot smoke passes |
 
 Measured physics cost: **0.056 ms average per 120 Hz step** over 10,000 steps
@@ -82,5 +94,7 @@ with throttle/steer input on the development machine. The budget is under
 
 ## Next gate
 
-M2a starts with the 60+ m/s banked-road collider spike. The placeholder circuit
-and its collider approach will wait for that result.
+The collider spike passed. M2a now needs the placeholder circuit built from the
+deterministic track sampler, with its trimesh surface, kerb/wall colliders and
+surface-zone mapping wired into the simulation. M2a stops there for review
+before lap/sector timing starts.
