@@ -1,3 +1,5 @@
+export { InputRecorder } from "./replay/InputRecorder";
+export { replayRecording } from "./replay/replayRecording";
 export { DemoVehicleSimulation } from "./sim/DemoVehicleSimulation";
 export {
   initVehiclePhysics,
@@ -9,3 +11,10 @@ export type {
   SimulationRunnerOptions,
   StepReport,
 } from "./sim/types";
+export { NOOP_VEHICLE_EXTENSION_HOOKS } from "./vehicle/ExtensionHooks";
+export type {
+  AerodynamicsSample,
+  SlipstreamSample,
+  TireExtensionSample,
+  VehicleExtensionHooks,
+} from "./vehicle/ExtensionHooks";

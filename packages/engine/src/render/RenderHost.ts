@@ -1,5 +1,6 @@
 import type {
   QualityTier,
+  SimTelemetry,
   TimedSimSnapshot,
 } from "@auto-life/shared";
 
@@ -15,7 +16,9 @@ export interface RenderHost {
   readonly readyInfo: RenderReadyInfo;
   setCameraMode(mode: CameraMode): void;
   setQuality(tier: QualityTier): void;
+  setForceVectorsVisible(visible: boolean): void;
   pushSimRenderState(snapshot: TimedSimSnapshot): void;
+  pushSimTelemetry(telemetry: SimTelemetry): void;
   dispose(): void;
 }
 

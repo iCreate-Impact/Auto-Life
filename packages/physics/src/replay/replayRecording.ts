@@ -1,0 +1,82 @@
+import {
+  hashVehicleDeterministicState,
+  sanitizeInputFrame,
+  SIM_REPLAY_HASH_ALGORITHM,
+  SIM_REPLAY_VERSION,
+  SIM_TICK_HZ,
+  type SimReplayRecording,
+  type SimReplayResult,
+} from "@auto-life/shared";
+
+import { RapierVehicleSimulation } from "../sim/RapierVehicleSimulation";
+
+/**
+ * Rebuilds a run from tick 0 and feeds one recorded input frame per tick.
+ * This is the same code path used by the worker and by Vitest.
+ */
+export function replayRecording(
+  recording: SimReplayRecording,
+): SimReplayResult {
+  validateRecording(recording);
+
+  const simulation = new RapierVehicleSimulation();
+  try {
+    const initialState = simulation.getDeterministicState();
+    const initialStateMatched =
+      hashVehicleDeterministicState(initialState) ===
+      recording.initialStateHash;
+    const carIdMatched = simulation.getCarId() === recording.carId;
+
+    for (const frame of recording.frames) {
+      if (frame.tick !== simulation.tick + 1) {
+        throw new Error(
+          `Replay frame ${frame.tick} is not the next tick (${simulation.tick + 1}).`,
+        );
+      }
+      simulation.setInput(
+        sanitizeInputFrame(frame.input, frame.input.sequence),
+      );
+      simulation.step();
+    }
+
+    const finalState = simulation.getDeterministicState();
+    const finalHash = hashVehicleDeterministicState(finalState);
+    const finalStateJson = JSON.stringify(finalState);
+
+    return {
+      v: SIM_REPLAY_VERSION,
+      initialStateMatched: initialStateMatched && carIdMatched,
+      finalStateMatched: finalHash === recording.finalHash,
+      frameCount: recording.frames.length,
+      finalHash,
+      expectedFinalHash: recording.finalHash,
+      finalStateJson,
+    };
+  } finally {
+    simulation.dispose();
+  }
+}
+
+function validateRecording(recording: SimReplayRecording): void {
+  if (recording.v !== SIM_REPLAY_VERSION) {
+    throw new Error(`Unsupported replay version: ${recording.v}.`);
+  }
+  if (recording.simTickHz !== SIM_TICK_HZ) {
+    throw new Error(
+      `Replay tick rate ${recording.simTickHz} does not match ${SIM_TICK_HZ}.`,
+    );
+  }
+  if (recording.hashAlgorithm !== SIM_REPLAY_HASH_ALGORITHM) {
+    throw new Error(
+      `Unsupported replay hash algorithm: ${recording.hashAlgorithm}.`,
+    );
+  }
+  if (!Array.isArray(recording.frames)) {
+    throw new Error("Replay frames must be an array.");
+  }
+  if (recording.finalState.tick !== recording.frames.length) {
+    throw new Error(
+      `Replay final tick ${recording.finalState.tick} does not match ${recording.frames.length} frames.`,
+    );
+  }
+}

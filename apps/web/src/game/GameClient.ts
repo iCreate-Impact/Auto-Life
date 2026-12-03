@@ -8,10 +8,19 @@ import {
   type RenderStats,
 } from "@auto-life/engine";
 import type {
+  InputFrame,
+  QualityTier,
+  SimReplayRecording,
+  SimReplayResult,
   SimStats,
+  SimTelemetry,
   TimedSimSnapshot,
 } from "@auto-life/shared";
 
+import {
+  SimInputController,
+  type SimInputDebugState,
+} from "./SimInputController";
 import { SimWorkerClient } from "./SimWorkerClient";
 import { useGameStore } from "./store";
 
@@ -20,7 +29,19 @@ export interface AutoLifeDebugApi {
   getStats: () => RenderStats | null;
   getSimStats: () => SimStats | null;
   getSimSnapshot: () => TimedSimSnapshot | null;
+  getSimTelemetry: () => SimTelemetry | null;
   getCameraMode: () => CameraMode;
+  getInputState: () => SimInputDebugState | null;
+  setAssistsEnabled: (enabled: boolean) => void;
+  setDebugOverlayVisible: (visible: boolean) => void;
+  setForceVectorsVisible: (visible: boolean) => void;
+  setQuality: (tier: QualityTier) => void;
+  setSimInput: (input: Partial<InputFrame>) => void;
+  startRecording: () => void;
+  stopRecording: () => void;
+  replayLastRecording: () => void;
+  getLastRecording: () => SimReplayRecording | null;
+  getLastReplayResult: () => SimReplayResult | null;
 }
 
 declare global {
@@ -33,8 +54,10 @@ export class GameClient {
   private readonly container: HTMLElement;
   private host: RenderHost | null = null;
   private sim: SimWorkerClient | null = null;
+  private inputController: SimInputController | null = null;
   private latestStats: RenderStats | null = null;
   private latestSimStats: SimStats | null = null;
+  private latestRecording: SimReplayRecording | null = null;
   private debugApi: AutoLifeDebugApi | null = null;
   private disposed = false;
 
@@ -57,6 +80,8 @@ export class GameClient {
       delete window.__AUTO_LIFE_DEBUG__;
     }
     this.debugApi = null;
+    this.inputController?.dispose();
+    this.inputController = null;
     this.host?.dispose();
     this.host = null;
     this.sim?.dispose();
@@ -88,6 +113,35 @@ export class GameClient {
           },
           onRenderState: (snapshot) => {
             this.host?.pushSimRenderState(snapshot);
+          },
+          onTelemetry: (telemetry) => {
+            if (this.disposed) {
+              return;
+            }
+            useGameStore.getState().setSimTelemetry(telemetry);
+            this.host?.pushSimTelemetry(telemetry);
+          },
+          onRecordingStarted: () => {
+            if (this.disposed) {
+              return;
+            }
+            useGameStore.getState().setLastReplayResult(null);
+            useGameStore.getState().setRecording(true);
+          },
+          onRecording: (recording) => {
+            if (this.disposed) {
+              return;
+            }
+            this.latestRecording = recording;
+            useGameStore.getState().setRecording(false);
+            useGameStore.getState().setLastReplayResult(null);
+            downloadRecording(recording);
+          },
+          onReplayResult: (result) => {
+            if (this.disposed) {
+              return;
+            }
+            useGameStore.getState().setLastReplayResult(result);
           },
           onError: (message) => {
             if (this.disposed) {
@@ -136,6 +190,20 @@ export class GameClient {
       }
 
       this.host = host;
+      if (useGameStore.getState().forceVectorsVisible) {
+        host.setForceVectorsVisible(true);
+      }
+      this.inputController = new SimInputController({
+        sink: (input) => {
+          sim.sendInput(input);
+        },
+        readSnapshot: (out) => sim.readLatestSnapshotInto(out),
+        assistsEnabled: useGameStore.getState().assistsEnabled,
+        onAssistsChanged: (enabled) => {
+          useGameStore.getState().setAssistsEnabled(enabled);
+        },
+      });
+      this.inputController.start();
       useGameStore.getState().setReady(host.readyInfo);
       if (startInHood) {
         host.setCameraMode("hood");
@@ -183,12 +251,41 @@ export class GameClient {
     });
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
-    // Temporary direct binding. Chunk 5 routes all controls through the
-    // normalized input system.
-    if (event.code !== "KeyC" || event.repeat) {
+    if (event.repeat) {
       return;
     }
     const store = useGameStore.getState();
+    if (event.code === "F3") {
+      event.preventDefault();
+      store.setDebugOverlayVisible(!store.debugOverlayVisible);
+      return;
+    }
+    if (event.code === "F5") {
+      event.preventDefault();
+      const visible = !store.forceVectorsVisible;
+      store.setForceVectorsVisible(visible);
+      this.host?.setForceVectorsVisible(visible);
+      return;
+    }
+    if (event.code === "KeyR") {
+      event.preventDefault();
+      if (store.recording) {
+        this.sim?.stopRecording();
+      } else {
+        this.sim?.startRecording();
+      }
+      return;
+    }
+    if (event.code === "KeyP") {
+      event.preventDefault();
+      if (this.latestRecording) {
+        this.sim?.replay(this.latestRecording);
+      }
+      return;
+    }
+    if (event.code !== "KeyC") {
+      return;
+    }
     const nextMode: CameraMode =
       store.cameraMode === "chase" ? "hood" : "chase";
     store.setCameraMode(nextMode);
@@ -201,8 +298,47 @@ export class GameClient {
       getStats: () => this.latestStats,
       getSimStats: () => this.latestSimStats,
       getSimSnapshot: () => this.sim?.getLatestSnapshot() ?? null,
+      getSimTelemetry: () => useGameStore.getState().simTelemetry,
       getCameraMode: () => useGameStore.getState().cameraMode,
+      getInputState: () => this.inputController?.getDebugState() ?? null,
+      setAssistsEnabled: (enabled) => {
+        this.inputController?.setAssistsEnabled(enabled);
+      },
+      setDebugOverlayVisible: (visible) => {
+        useGameStore.getState().setDebugOverlayVisible(visible);
+      },
+      setForceVectorsVisible: (visible) => {
+        useGameStore.getState().setForceVectorsVisible(visible);
+        this.host?.setForceVectorsVisible(visible);
+      },
+      setQuality: (tier) => {
+        this.host?.setQuality(tier);
+        useGameStore.getState().setTier(tier);
+      },
+      setSimInput: (input) => this.sim?.sendInput(input),
+      startRecording: () => this.sim?.startRecording(),
+      stopRecording: () => this.sim?.stopRecording(),
+      replayLastRecording: () => {
+        if (this.latestRecording) {
+          this.sim?.replay(this.latestRecording);
+        }
+      },
+      getLastRecording: () => this.latestRecording,
+      getLastReplayResult: () =>
+        useGameStore.getState().lastReplayResult,
     };
     window.__AUTO_LIFE_DEBUG__ = this.debugApi;
   }
+}
+
+function downloadRecording(recording: SimReplayRecording): void {
+  const blob = new Blob([JSON.stringify(recording)], {
+    type: "application/json",
+  });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `auto-life-replay-${recording.frames.length}-ticks.json`;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }

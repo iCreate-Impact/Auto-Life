@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 
 import { GameClient } from "@/game/GameClient";
 import { useGameStore } from "@/game/store";
+import { DebugOverlay } from "./DebugOverlay";
 
 export default function GameShell() {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -14,6 +15,11 @@ export default function GameShell() {
   const tier = useGameStore((state) => state.tier);
   const stateChannel = useGameStore((state) => state.stateChannel);
   const cameraMode = useGameStore((state) => state.cameraMode);
+  const assistsEnabled = useGameStore((state) => state.assistsEnabled);
+  const recording = useGameStore((state) => state.recording);
+  const debugOverlayVisible = useGameStore(
+    (state) => state.debugOverlayVisible,
+  );
   const stats = useGameStore((state) => state.stats);
   const simStats = useGameStore((state) => state.simStats);
   const error = useGameStore((state) => state.error);
@@ -51,9 +57,31 @@ export default function GameShell() {
               {stats ? `${stats.stateAgeMs.toFixed(0)} ms age` : "age"}
             </span>
             <span className="game-hud-sep" />
+            <span>F4 assists {assistsEnabled ? "on" : "off"}</span>
+            <span className="game-hud-sep" />
             <span>C · {cameraMode}</span>
-            <span className="game-hud-preview">chunk 4a</span>
+            {recording ? (
+              <>
+                <span className="game-hud-sep" />
+                <span className="game-rec">REC</span>
+              </>
+            ) : null}
+            <span className="game-hud-preview">chunk 7</span>
           </div>
+          <div className="game-controls" aria-hidden="true">
+            <span><b>W/S</b> throttle/brake</span>
+            <span><b>A/D</b> steer</span>
+            <span><b>Q/E</b> shift</span>
+            <span><b>Space</b> handbrake</span>
+            <span><b>Pad</b> RT/LT, stick, RB/LB</span>
+            <span><b>F3</b> telemetry</span>
+            <span><b>F4</b> assists</span>
+            <span><b>F5</b> forces</span>
+            <span><b>C</b> camera</span>
+            <span><b>R</b> record</span>
+            <span><b>P</b> replay</span>
+          </div>
+          {debugOverlayVisible ? <DebugOverlay /> : null}
           <Link className="game-exit" href="/">
             Exit
           </Link>
@@ -63,12 +91,11 @@ export default function GameShell() {
       {phase === "booting" ? (
         <div className="game-boot">
           <section className="game-boot-card">
-            <p className="eyebrow">Phase 0 / Chunk 4a</p>
-            <h1>Settling the chassis</h1>
+            <p className="eyebrow">Phase 0 / Chunk 6</p>
+            <h1>Looking inside the sim</h1>
             <p className="lede">
-              Booting Rapier and the four-wheel raycast suspension before
-              the fixed 120 Hz physics worker starts publishing render
-              state.
+              Booting the deterministic 120 Hz vehicle worker with live
+              tire telemetry, force vectors and adaptive resolution.
             </p>
           </section>
         </div>

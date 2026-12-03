@@ -1,5 +1,6 @@
 import type {
   QualityTier,
+  SimTelemetry,
   TimedSimSnapshot,
 } from "@auto-life/shared";
 
@@ -50,6 +51,18 @@ export interface RenderStateMessage {
   snapshot: TimedSimSnapshot;
 }
 
+export interface RenderTelemetryMessage {
+  v: typeof RENDER_PROTOCOL_VERSION;
+  type: "render/telemetry";
+  telemetry: SimTelemetry;
+}
+
+export interface RenderDebugMessage {
+  v: typeof RENDER_PROTOCOL_VERSION;
+  type: "render/debug";
+  forceVectors: boolean;
+}
+
 export interface RenderDisposeMessage {
   v: typeof RENDER_PROTOCOL_VERSION;
   type: "render/dispose";
@@ -61,6 +74,8 @@ export type MainToRenderMessage =
   | RenderQualityMessage
   | RenderCameraMessage
   | RenderStateMessage
+  | RenderTelemetryMessage
+  | RenderDebugMessage
   | RenderDisposeMessage;
 
 export interface RenderReadyMessage {

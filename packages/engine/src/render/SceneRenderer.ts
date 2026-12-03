@@ -1,4 +1,4 @@
-import type { QualityTier } from "@auto-life/shared";
+import type { QualityTier, SimTelemetry } from "@auto-life/shared";
 import * as THREE from "three/webgpu";
 import { WebGPURenderer } from "three/webgpu";
 
@@ -7,6 +7,7 @@ import { CarVisual } from "./carVisual";
 import { PROTOTYPE_CAR_VISUAL } from "./carVisualSpec";
 import { TrackEnvironment } from "./environment";
 import { QUALITY_PRESETS } from "./quality";
+import { TireForceDebug } from "./tireForceDebug";
 import type {
   BackendPreference,
   CameraMode,
@@ -52,6 +53,8 @@ export class SceneRenderer {
   private widthPx = 1;
   private heightPx = 1;
   private quality: QualitySettings;
+  private adaptiveScale = 1;
+  private readonly tireForceDebug: TireForceDebug;
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -67,6 +70,7 @@ export class SceneRenderer {
     this.cssWidthPx = viewport.widthCssPx;
     this.cssHeightPx = viewport.heightCssPx;
     this.dpr = viewport.dpr;
+    this.tireForceDebug = new TireForceDebug(car);
     this.applyViewport();
   }
 
@@ -79,17 +83,40 @@ export class SceneRenderer {
 
   setQuality(tier: QualityTier): void {
     this.quality = QUALITY_PRESETS[tier];
+    this.adaptiveScale = 1;
     this.renderer.shadowMap.enabled = this.quality.shadows;
     this.environment.applyQuality(this.quality);
     this.applyViewport();
+  }
+
+  setAdaptiveScale(scale: number): void {
+    const next = Math.min(1, Math.max(0.55, scale));
+    if (Math.abs(next - this.adaptiveScale) < 1e-4) {
+      return;
+    }
+    this.adaptiveScale = next;
+    this.applyViewport();
+  }
+
+  getAdaptiveScale(): number {
+    return this.adaptiveScale;
   }
 
   setCameraMode(mode: CameraMode): void {
     this.cameraRig.setMode(mode);
   }
 
+  setSimTelemetry(telemetry: SimTelemetry): void {
+    this.tireForceDebug.setTelemetry(telemetry);
+  }
+
+  setForceVectorsVisible(visible: boolean): void {
+    this.tireForceDebug.setVisible(visible);
+  }
+
   update(state: CarRenderState, dtSeconds: number): void {
     this.car.update(state);
+    this.tireForceDebug.update(state);
     this.environment.update(state.position);
     this.cameraRig.update(state, dtSeconds);
   }
@@ -106,7 +133,7 @@ export class SceneRenderer {
       triangles: renderInfo.triangles,
       widthPx: this.widthPx,
       heightPx: this.heightPx,
-      renderScale: this.quality.resolutionScale,
+      renderScale: this.quality.resolutionScale * this.adaptiveScale,
     };
   }
 
@@ -116,7 +143,7 @@ export class SceneRenderer {
   }
 
   private applyViewport(): void {
-    const scale = this.quality.resolutionScale;
+    const scale = this.quality.resolutionScale * this.adaptiveScale;
     this.widthPx = Math.max(
       1,
       Math.round(this.cssWidthPx * this.dpr * scale),

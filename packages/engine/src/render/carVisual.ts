@@ -206,6 +206,24 @@ export class CarVisual {
     }
   }
 
+  /** Local-space contact-patch centre for a wheel, after the latest update. */
+  getWheelContactLocalPosition(
+    index: number,
+    out: THREE.Vector3,
+  ): boolean {
+    const pivot = this.wheelPivots[index];
+    const spec = this.spec.wheels[index];
+    if (!pivot || !spec) {
+      return false;
+    }
+    out.set(
+      pivot.position.x,
+      pivot.position.y - spec.radiusM,
+      pivot.position.z,
+    );
+    return true;
+  }
+
   update(state: CarRenderState): void {
     this.group.position.set(
       state.position[0],

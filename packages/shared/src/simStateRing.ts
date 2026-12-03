@@ -15,10 +15,10 @@ import {
 } from "./simState";
 
 export const SIM_STATE_MAGIC = 0x53494d31;
-export const SIM_STATE_VERSION = 1;
+export const SIM_STATE_VERSION = 2;
 export const SIM_STATE_SLOT_COUNT = 4;
 export const SIM_STATE_HEADER_BYTES = 32;
-export const SIM_STATE_SLOT_BYTES = 136;
+export const SIM_STATE_SLOT_BYTES = 144;
 export const SIM_STATE_BUFFER_BYTES =
   SIM_STATE_HEADER_BYTES + SIM_STATE_SLOT_COUNT * SIM_STATE_SLOT_BYTES;
 
@@ -33,6 +33,7 @@ const SLOT_SPEED_OFFSET = 64;
 const SLOT_WHEEL_COUNT_OFFSET = 68;
 const SLOT_WHEELS_OFFSET = 72;
 const SLOT_WHEEL_BYTES = 16;
+const SLOT_YAW_RATE_OFFSET = 136;
 
 export function createSimRenderStateBuffer(): SharedArrayBuffer {
   const buffer = new SharedArrayBuffer(SIM_STATE_BUFFER_BYTES);
@@ -168,6 +169,11 @@ export class SimRenderStateWriter {
       );
       view.setUint32(wheelBase + 12, wheel.contact ? 1 : 0, true);
     }
+    view.setFloat32(
+      base + SLOT_YAW_RATE_OFFSET,
+      snapshot.yawRateRadS,
+      true,
+    );
   }
 }
 
@@ -306,5 +312,9 @@ export class SimRenderStateReader {
       );
       wheel.contact = view.getUint32(wheelBase + 12, true) !== 0;
     }
+    out.yawRateRadS = view.getFloat32(
+      base + SLOT_YAW_RATE_OFFSET,
+      true,
+    );
   }
 }

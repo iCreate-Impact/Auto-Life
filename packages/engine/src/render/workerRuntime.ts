@@ -106,6 +106,14 @@ export function startRenderWorker(scope: RenderWorkerScope): void {
         messageInbox?.push(message.snapshot);
         break;
       }
+      case "render/telemetry": {
+        sceneRenderer?.setSimTelemetry(message.telemetry);
+        break;
+      }
+      case "render/debug": {
+        sceneRenderer?.setForceVectorsVisible(message.forceVectors);
+        break;
+      }
       case "render/dispose": {
         loop?.stop();
         loop = null;

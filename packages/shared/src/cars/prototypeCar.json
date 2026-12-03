@@ -22,36 +22,43 @@
     "damperCompressionNsPerM": 2600,
     "damperReboundNsPerM": 3400
   },
+  "steering": {
+    "maxAngleDeg": 32
+  },
   "wheels": [
     {
       "id": "frontLeft",
-      "hardpointM": [0.82, 0, 1.28],
+      "hardpointM": [-0.82, 0, 1.28],
       "radiusM": 0.32,
       "widthM": 0.24,
+      "inertiaKgM2": 6,
       "steerable": true,
       "driven": false
     },
     {
       "id": "frontRight",
-      "hardpointM": [-0.82, 0, 1.28],
+      "hardpointM": [0.82, 0, 1.28],
       "radiusM": 0.32,
       "widthM": 0.24,
+      "inertiaKgM2": 6,
       "steerable": true,
       "driven": false
     },
     {
       "id": "rearLeft",
-      "hardpointM": [0.82, 0, -1.3],
+      "hardpointM": [-0.82, 0, -1.3],
       "radiusM": 0.32,
       "widthM": 0.24,
+      "inertiaKgM2": 6,
       "steerable": false,
       "driven": true
     },
     {
       "id": "rearRight",
-      "hardpointM": [-0.82, 0, -1.3],
+      "hardpointM": [0.82, 0, -1.3],
       "radiusM": 0.32,
       "widthM": 0.24,
+      "inertiaKgM2": 6,
       "steerable": false,
       "driven": true
     }
@@ -92,6 +99,7 @@
       "gearRatios": [3.2, 2.1, 1.5, 1.15, 0.92, 0.78],
       "reverseRatio": 3.1,
       "finalDrive": 3.7,
+      "efficiency": 0.92,
       "shiftTimeSeconds": 0.12
     },
     "brakes": {

@@ -2,11 +2,16 @@ import {
   copyTimedSimSnapshot,
   createSimRenderStateBuffer,
   createTimedSimSnapshot,
+  sanitizeInputFrame,
   SIM_PROTOCOL_VERSION,
   SimRenderStateReader,
+  type InputFrame,
   type MainToSimMessage,
   type SimReadyInfo,
+  type SimReplayRecording,
+  type SimReplayResult,
   type SimStats,
+  type SimTelemetry,
   type SimToMainMessage,
   type TimedSimSnapshot,
 } from "@auto-life/shared";
@@ -16,6 +21,10 @@ const READY_TIMEOUT_MS = 10_000;
 export interface SimWorkerClientCallbacks {
   onStats: (stats: SimStats) => void;
   onRenderState: (snapshot: TimedSimSnapshot) => void;
+  onTelemetry?: (telemetry: SimTelemetry) => void;
+  onRecordingStarted?: () => void;
+  onRecording?: (recording: SimReplayRecording) => void;
+  onReplayResult?: (result: SimReplayResult) => void;
   onError: (message: string) => void;
 }
 
@@ -36,6 +45,8 @@ export class SimWorkerClient {
   private timeoutHandle: number | null = null;
   private ready = false;
   private disposed = false;
+  private hasSnapshot = false;
+  private inputSequence = 0;
   private resolveReady: (info: SimReadyInfo) => void = () => undefined;
   private rejectReady: (error: Error) => void = () => undefined;
 
@@ -71,17 +82,73 @@ export class SimWorkerClient {
     }
   }
 
-  /** Debug-only copy of the newest shared-memory snapshot. */
+  sendInput(input: Partial<InputFrame>): void {
+    if (!this.ready || this.disposed) {
+      return;
+    }
+    this.inputSequence += 1;
+    const frame = sanitizeInputFrame(input, this.inputSequence);
+    this.worker.postMessage({
+      v: SIM_PROTOCOL_VERSION,
+      type: "sim/input",
+      input: frame,
+    } satisfies MainToSimMessage);
+  }
+
+  startRecording(): void {
+    if (!this.ready || this.disposed) {
+      return;
+    }
+    this.worker.postMessage({
+      v: SIM_PROTOCOL_VERSION,
+      type: "sim/record-start",
+    } satisfies MainToSimMessage);
+  }
+
+  stopRecording(): void {
+    if (!this.ready || this.disposed) {
+      return;
+    }
+    this.worker.postMessage({
+      v: SIM_PROTOCOL_VERSION,
+      type: "sim/record-stop",
+    } satisfies MainToSimMessage);
+  }
+
+  replay(recording: SimReplayRecording): void {
+    if (!this.ready || this.disposed) {
+      return;
+    }
+    this.worker.postMessage({
+      v: SIM_PROTOCOL_VERSION,
+      type: "sim/replay",
+      recording,
+    } satisfies MainToSimMessage);
+  }
+
+  /**
+   * Reads the newest snapshot into a caller-owned object. Works for both the
+   * shared-memory and postMessage channels.
+   */
+  readLatestSnapshotInto(out: TimedSimSnapshot): boolean {
+    if (this.reader) {
+      const read = this.reader.read(out);
+      if (read) {
+        this.hasSnapshot = true;
+      }
+      return read;
+    }
+    if (!this.hasSnapshot) {
+      return false;
+    }
+    copyTimedSimSnapshot(out, this.latestSnapshot);
+    return true;
+  }
+
+  /** Debug-only copy of the newest snapshot. */
   getLatestSnapshot(): TimedSimSnapshot | null {
-    if (!this.reader) {
-      return null;
-    }
-    if (!this.reader.read(this.latestSnapshot)) {
-      return null;
-    }
     const copy = createTimedSimSnapshot();
-    copyTimedSimSnapshot(copy, this.latestSnapshot);
-    return copy;
+    return this.readLatestSnapshotInto(copy) ? copy : null;
   }
 
   dispose(): void {
@@ -180,7 +247,35 @@ export class SimWorkerClient {
       }
       case "sim/render-state": {
         if (this.ready) {
+          if (!this.reader) {
+            copyTimedSimSnapshot(this.latestSnapshot, message.snapshot);
+            this.hasSnapshot = true;
+          }
           this.callbacks.onRenderState(message.snapshot);
+        }
+        break;
+      }
+      case "sim/telemetry": {
+        if (this.ready) {
+          this.callbacks.onTelemetry?.(message.telemetry);
+        }
+        break;
+      }
+      case "sim/recording-started": {
+        if (this.ready) {
+          this.callbacks.onRecordingStarted?.();
+        }
+        break;
+      }
+      case "sim/recording": {
+        if (this.ready) {
+          this.callbacks.onRecording?.(message.recording);
+        }
+        break;
+      }
+      case "sim/replay-result": {
+        if (this.ready) {
+          this.callbacks.onReplayResult?.(message.result);
         }
         break;
       }

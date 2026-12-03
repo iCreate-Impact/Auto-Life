@@ -1,4 +1,7 @@
+import type { InputFrame } from "./input";
+import type { SimReplayRecording, SimReplayResult } from "./simReplay";
 import type { TimedSimSnapshot } from "./simState";
+import type { SimTelemetry } from "./simTelemetry";
 
 export const SIM_PROTOCOL_VERSION = 1;
 
@@ -20,6 +23,8 @@ export interface SimStats {
   publishHz: number;
   /** Mean wall-clock time spent advancing simulation steps. */
   stepMsAvg: number;
+  /** Worst single physics step in the latest stats window. */
+  stepMsMax: number;
   /** Worst single advance call in the latest stats window. */
   stepBatchMsMax: number;
   /** Cumulative wall-clock time dropped by the catch-up cap. */
@@ -38,7 +43,35 @@ export interface SimDisposeMessage {
   type: "sim/dispose";
 }
 
-export type MainToSimMessage = SimInitMessage | SimDisposeMessage;
+export interface SimInputMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/input";
+  input: InputFrame;
+}
+
+export interface SimRecordStartMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/record-start";
+}
+
+export interface SimRecordStopMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/record-stop";
+}
+
+export interface SimReplayRequestMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/replay";
+  recording: SimReplayRecording;
+}
+
+export type MainToSimMessage =
+  | SimInitMessage
+  | SimDisposeMessage
+  | SimInputMessage
+  | SimRecordStartMessage
+  | SimRecordStopMessage
+  | SimReplayRequestMessage;
 
 export interface SimReadyMessage {
   v: typeof SIM_PROTOCOL_VERSION;
@@ -58,6 +91,29 @@ export interface SimRenderStateMessage {
   snapshot: TimedSimSnapshot;
 }
 
+export interface SimTelemetryMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/telemetry";
+  telemetry: SimTelemetry;
+}
+
+export interface SimRecordingStartedMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/recording-started";
+}
+
+export interface SimRecordingMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/recording";
+  recording: SimReplayRecording;
+}
+
+export interface SimReplayResultMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/replay-result";
+  result: SimReplayResult;
+}
+
 export interface SimErrorMessage {
   v: typeof SIM_PROTOCOL_VERSION;
   type: "sim/error";
@@ -69,6 +125,10 @@ export type SimToMainMessage =
   | SimReadyMessage
   | SimStatsMessage
   | SimRenderStateMessage
+  | SimTelemetryMessage
+  | SimRecordingStartedMessage
+  | SimRecordingMessage
+  | SimReplayResultMessage
   | SimErrorMessage;
 
 /**

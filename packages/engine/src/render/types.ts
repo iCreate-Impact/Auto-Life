@@ -54,6 +54,7 @@ export interface CarRenderState {
   quaternion: [number, number, number, number];
   linearVelocity: [number, number, number];
   speedMs: number;
+  yawRateRadS: number;
   wheels: WheelRenderState[];
 }
 

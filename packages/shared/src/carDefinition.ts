@@ -49,6 +49,7 @@ export interface WheelDefinition {
   readonly hardpointM: Vec3;
   readonly radiusM: number;
   readonly widthM: number;
+  readonly inertiaKgM2: number;
   readonly steerable: boolean;
   readonly driven: boolean;
 }
@@ -85,7 +86,12 @@ export interface GearboxDefinition {
   readonly gearRatios: readonly number[];
   readonly reverseRatio: number;
   readonly finalDrive: number;
+  readonly efficiency: number;
   readonly shiftTimeSeconds: number;
+}
+
+export interface SteeringDefinition {
+  readonly maxAngleDeg: number;
 }
 
 export interface BrakeDefinition {
@@ -110,6 +116,7 @@ export interface CarDefinition {
   readonly name: string;
   readonly chassis: ChassisDefinition;
   readonly suspension: SuspensionDefinition;
+  readonly steering: SteeringDefinition;
   readonly wheels: readonly WheelDefinition[];
   readonly tire: TireDefinition;
   readonly drivetrain: DrivetrainDefinition;
@@ -140,6 +147,9 @@ export function validateCarDefinition(input: unknown): CarDefinition {
   const suspension = validateSuspension(
     asObject(root.suspension, "car.suspension"),
   );
+  const steering = validateSteering(
+    asObject(root.steering, "car.steering"),
+  );
   const layout = readEnum(
     asObject(root.drivetrain, "car.drivetrain"),
     "layout",
@@ -158,9 +168,24 @@ export function validateCarDefinition(input: unknown): CarDefinition {
     name,
     chassis,
     suspension,
+    steering,
     wheels,
     tire,
     drivetrain,
+  };
+}
+
+function validateSteering(
+  input: Record<string, unknown>,
+): SteeringDefinition {
+  return {
+    maxAngleDeg: readNumber(
+      input,
+      "maxAngleDeg",
+      "car.steering.maxAngleDeg",
+      5,
+      60,
+    ),
   };
 }
 
@@ -314,6 +339,13 @@ function validateWheels(
       hardpointM: readVec3(wheel, "hardpointM", `${path}.hardpointM`),
       radiusM: readNumber(wheel, "radiusM", `${path}.radiusM`, 0.1, 1),
       widthM: readNumber(wheel, "widthM", `${path}.widthM`, 0.05, 0.8),
+      inertiaKgM2: readNumber(
+        wheel,
+        "inertiaKgM2",
+        `${path}.inertiaKgM2`,
+        0.1,
+        20,
+      ),
       steerable: readBoolean(wheel, "steerable", `${path}.steerable`),
       driven: readBoolean(wheel, "driven", `${path}.driven`),
     } satisfies WheelDefinition;
@@ -495,6 +527,13 @@ function validateDrivetrain(
         "finalDrive",
         "car.drivetrain.gearbox.finalDrive",
         0.01,
+      ),
+      efficiency: readNumber(
+        gearboxInput,
+        "efficiency",
+        "car.drivetrain.gearbox.efficiency",
+        0,
+        1,
       ),
       shiftTimeSeconds: readNumber(
         gearboxInput,

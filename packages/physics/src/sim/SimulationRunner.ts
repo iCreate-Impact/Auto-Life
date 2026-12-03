@@ -25,9 +25,12 @@ export class SimulationRunner {
   private readonly onPublish: SimulationRunnerOptions["onPublish"];
   private readonly maxCatchUpSeconds: number;
   private readonly maxStepsPerAdvance: number;
+  private readonly nowMs: (() => number) | undefined;
+  private readonly onStep: ((tick: number) => void) | undefined;
   private readonly snapshot: SimSnapshot = createSimSnapshot();
   private readonly report: StepReport = {
     steps: 0,
+    stepMsMax: 0,
     droppedSeconds: 0,
   };
 
@@ -56,6 +59,8 @@ export class SimulationRunner {
       1,
       Math.floor(maxCatchUpSeconds / SIM_DT_SECONDS),
     );
+    this.nowMs = options.nowMs;
+    this.onStep = options.onStep;
   }
 
   /**
@@ -64,6 +69,7 @@ export class SimulationRunner {
    */
   advance(nowSeconds: number): StepReport {
     this.report.steps = 0;
+    this.report.stepMsMax = 0;
     this.report.droppedSeconds = 0;
 
     if (!Number.isFinite(nowSeconds)) {
@@ -96,9 +102,17 @@ export class SimulationRunner {
       steps < this.maxStepsPerAdvance &&
       this.accumulatorSeconds + STEP_EPSILON_SECONDS >= SIM_DT_SECONDS
     ) {
+      const stepStartMs = this.nowMs?.() ?? 0;
       this.simulation.step();
+      if (this.nowMs) {
+        this.report.stepMsMax = Math.max(
+          this.report.stepMsMax,
+          this.nowMs() - stepStartMs,
+        );
+      }
       this.accumulatorSeconds -= SIM_DT_SECONDS;
       steps += 1;
+      this.onStep?.(this.simulation.tick);
 
       if (this.simulation.tick % this.publishEveryTicks === 0) {
         this.simulation.writeSnapshot(this.snapshot);

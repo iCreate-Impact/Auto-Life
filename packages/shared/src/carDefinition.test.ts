@@ -4,10 +4,19 @@ import {
   CAR_SCHEMA_VERSION,
   PROTOTYPE_CAR_DEFINITION,
   validateCarDefinition,
+  type CarDefinition,
 } from "./carDefinition";
 
-function clone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
+type Mutable<T> = T extends readonly (infer U)[]
+  ? Mutable<U>[]
+  : T extends object
+    ? { -readonly [P in keyof T]: Mutable<T[P]> }
+    : T;
+
+function mutableCar(): Mutable<CarDefinition> {
+  return JSON.parse(
+    JSON.stringify(PROTOTYPE_CAR_DEFINITION),
+  ) as Mutable<CarDefinition>;
 }
 
 describe("car definition validation", () => {
@@ -26,32 +35,32 @@ describe("car definition validation", () => {
   });
 
   it("rejects an unsupported schema version", () => {
-    const car = clone(PROTOTYPE_CAR_DEFINITION);
+    const car = mutableCar();
     car.schemaVersion = 2;
     expect(() => validateCarDefinition(car)).toThrow(/schemaVersion/);
   });
 
   it("rejects wheels that disagree with the drivetrain layout", () => {
-    const car = clone(PROTOTYPE_CAR_DEFINITION);
+    const car = mutableCar();
     car.wheels[3].driven = false;
     expect(() => validateCarDefinition(car)).toThrow(/driven/);
   });
 
   it("rejects an empty or malformed gearbox", () => {
-    const car = clone(PROTOTYPE_CAR_DEFINITION);
+    const car = mutableCar();
     car.drivetrain.gearbox.gearRatios = [];
     expect(() => validateCarDefinition(car)).toThrow(/gearRatios/);
   });
 
   it("rejects a non-monotonic engine torque curve", () => {
-    const car = clone(PROTOTYPE_CAR_DEFINITION);
+    const car = mutableCar();
     car.drivetrain.engine.torqueCurve[1].rpm =
       car.drivetrain.engine.torqueCurve[0].rpm;
     expect(() => validateCarDefinition(car)).toThrow(/monotonic/);
   });
 
   it("rejects suspension geometry that cannot compress", () => {
-    const car = clone(PROTOTYPE_CAR_DEFINITION);
+    const car = mutableCar();
     car.suspension.maxCompressionM = car.suspension.restLengthM;
     expect(() => validateCarDefinition(car)).toThrow(/maxCompressionM/);
   });

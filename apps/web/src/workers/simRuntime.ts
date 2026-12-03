@@ -1,17 +1,23 @@
 import {
   initVehiclePhysics,
+  InputRecorder,
   RapierVehicleSimulation,
+  replayRecording,
   SimulationRunner,
 } from "@auto-life/physics";
 import {
   copySimSnapshot,
+  createSimTelemetry,
   createTimedSimSnapshot,
+  NEUTRAL_INPUT,
   RENDER_STATE_HZ,
   SIM_DT_SECONDS,
   SIM_PROTOCOL_VERSION,
   SIM_TICK_HZ,
   SimRenderStateWriter,
   STORE_UPDATE_HZ,
+  TELEMETRY_HZ,
+  type InputFrame,
   type SimSnapshot,
   type SimStateChannel,
   type SimStats,
@@ -34,12 +40,19 @@ export function startSimWorker(scope: SimWorkerScope): void {
   let writer: SimRenderStateWriter | null = null;
   let channel: SimStateChannel = "message";
   let timerHandle: number | null = null;
+  let latestInput: InputFrame = NEUTRAL_INPUT;
+  let nextTelemetryMs = 0;
+  let recorder: InputRecorder | null = null;
+  let recording = false;
+
+  const telemetry = createSimTelemetry();
 
   let statsWindowStartMs = 0;
   let windowSteps = 0;
   let windowPublishes = 0;
   let windowAdvanceMs = 0;
   let windowAdvanceMsMax = 0;
+  let windowStepMsMax = 0;
   let stepHzFiltered = 0;
   let publishHzFiltered = 0;
 
@@ -88,6 +101,7 @@ export function startSimWorker(scope: SimWorkerScope): void {
       stepHz: stepHzFiltered,
       publishHz: publishHzFiltered,
       stepMsAvg: windowSteps > 0 ? windowAdvanceMs / windowSteps : 0,
+      stepMsMax: windowStepMsMax,
       stepBatchMsMax: windowAdvanceMsMax,
       droppedSeconds: runner.droppedSeconds,
       channel,
@@ -103,6 +117,7 @@ export function startSimWorker(scope: SimWorkerScope): void {
     windowPublishes = 0;
     windowAdvanceMs = 0;
     windowAdvanceMsMax = 0;
+    windowStepMsMax = 0;
   };
 
   const pump = (): void => {
@@ -120,6 +135,19 @@ export function startSimWorker(scope: SimWorkerScope): void {
         windowSteps += report.steps;
         windowAdvanceMs += advanceMs;
         windowAdvanceMsMax = Math.max(windowAdvanceMsMax, advanceMs);
+        windowStepMsMax = Math.max(windowStepMsMax, report.stepMsMax);
+      }
+      if (
+        simulation?.writeTelemetry &&
+        nowMs >= nextTelemetryMs
+      ) {
+        simulation.writeTelemetry(telemetry);
+        scope.postMessage({
+          v: SIM_PROTOCOL_VERSION,
+          type: "sim/telemetry",
+          telemetry,
+        });
+        nextTelemetryMs = nowMs + 1000 / TELEMETRY_HZ;
       }
       if (nowMs - statsWindowStartMs >= STATS_INTERVAL_MS) {
         publishStats(nowMs);
@@ -153,6 +181,26 @@ export function startSimWorker(scope: SimWorkerScope): void {
     });
   };
 
+  const rebuildSimulation = (resetInput: boolean): void => {
+    if (resetInput) {
+      latestInput = NEUTRAL_INPUT;
+    }
+    simulation?.dispose();
+    simulation = new RapierVehicleSimulation();
+    simulation.setInput(latestInput);
+    runner = new SimulationRunner({
+      simulation,
+      publishEveryTicks: SIM_TICK_HZ / RENDER_STATE_HZ,
+      onPublish: publish,
+      nowMs: () => scope.performance.now(),
+      onStep: (tick) => {
+        if (recording && recorder) {
+          recorder.record(tick, latestInput);
+        }
+      },
+    });
+  };
+
   const initialize = async (
     stateBuffer: SharedArrayBuffer | null,
   ): Promise<void> => {
@@ -170,16 +218,12 @@ export function startSimWorker(scope: SimWorkerScope): void {
         return;
       }
 
-      simulation = new RapierVehicleSimulation();
-      runner = new SimulationRunner({
-        simulation,
-        publishEveryTicks: SIM_TICK_HZ / RENDER_STATE_HZ,
-        onPublish: publish,
-      });
+      rebuildSimulation(false);
 
       initialized = true;
       running = true;
       statsWindowStartMs = scope.performance.now();
+      nextTelemetryMs = statsWindowStartMs;
 
       scope.postMessage({
         v: SIM_PROTOCOL_VERSION,
@@ -208,6 +252,8 @@ export function startSimWorker(scope: SimWorkerScope): void {
       scope.clearTimeout(timerHandle);
       timerHandle = null;
     }
+    recording = false;
+    recorder = null;
     simulation?.dispose();
     simulation = null;
     runner = null;
@@ -223,6 +269,67 @@ export function startSimWorker(scope: SimWorkerScope): void {
     switch (message.type) {
       case "sim/init": {
         void initialize(message.stateBuffer);
+        break;
+      }
+      case "sim/input": {
+        latestInput = message.input;
+        simulation?.setInput(latestInput);
+        break;
+      }
+      case "sim/record-start": {
+        if (!initialized || recording) {
+          break;
+        }
+        rebuildSimulation(true);
+        if (!simulation) {
+          break;
+        }
+        recorder = new InputRecorder();
+        recorder.start(simulation, simulation.getCarId());
+        recording = true;
+        statsWindowStartMs = scope.performance.now();
+        windowSteps = 0;
+        windowPublishes = 0;
+        windowAdvanceMs = 0;
+        windowAdvanceMsMax = 0;
+        windowStepMsMax = 0;
+        nextTelemetryMs = statsWindowStartMs;
+        scope.postMessage({
+          v: SIM_PROTOCOL_VERSION,
+          type: "sim/recording-started",
+        });
+        break;
+      }
+      case "sim/record-stop": {
+        if (!recording || !recorder || !simulation) {
+          break;
+        }
+        recording = false;
+        const completed = recorder.finish(simulation);
+        recorder = null;
+        scope.postMessage({
+          v: SIM_PROTOCOL_VERSION,
+          type: "sim/recording",
+          recording: completed,
+        });
+        break;
+      }
+      case "sim/replay": {
+        try {
+          const result = replayRecording(message.recording);
+          scope.postMessage({
+            v: SIM_PROTOCOL_VERSION,
+            type: "sim/replay-result",
+            result,
+          });
+        } catch (error) {
+          scope.postMessage({
+            v: SIM_PROTOCOL_VERSION,
+            type: "sim/error",
+            message: toErrorMessage(error),
+            fatal: false,
+          });
+        }
         break;
       }
       case "sim/dispose": {

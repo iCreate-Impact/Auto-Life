@@ -26,12 +26,23 @@ export type {
   EngineTorquePoint,
   GearboxDefinition,
   PacejkaCoefficients,
+  SteeringDefinition,
   SuspensionDefinition,
   TireCompound,
   TireDefinition,
   Vec3,
   WheelDefinition,
 } from "./carDefinition";
+export { NEUTRAL_INPUT, sanitizeInputFrame } from "./input";
+export type { InputFrame } from "./input";
+export {
+  applyDeadzone,
+  applyResponseCurve,
+  applySteeringAssists,
+  DEFAULT_STEERING_ASSIST,
+  speedSensitiveSteerScale,
+} from "./inputAssists";
+export type { SteeringAssistConfig } from "./inputAssists";
 export { CAR_SPAWN, GROUND_SIZE_M, WORLD_OBSTACLES } from "./world";
 export type { WorldObstacle } from "./world";
 export {
@@ -60,6 +71,27 @@ export {
   SimRenderStateReader,
   SimRenderStateWriter,
 } from "./simStateRing";
+export {
+  hashVehicleDeterministicState,
+  SIM_REPLAY_HASH_ALGORITHM,
+  SIM_REPLAY_VERSION,
+} from "./simReplay";
+export type {
+  SimReplayFrame,
+  SimReplayRecording,
+  SimReplayResult,
+  VehicleDeterministicState,
+  VehicleWheelDeterministicState,
+} from "./simReplay";
+export {
+  createSimTelemetry,
+  createTireTelemetry,
+  SIM_TELEMETRY_VERSION,
+} from "./simTelemetry";
+export type {
+  SimTelemetry,
+  SimTireTelemetry,
+} from "./simTelemetry";
 export { SIM_PROTOCOL_VERSION } from "./simProtocol";
 export type {
   MainToSimMessage,
@@ -68,10 +100,17 @@ export type {
   SimInitMessage,
   SimReadyInfo,
   SimReadyMessage,
+  SimRecordStartMessage,
+  SimRecordStopMessage,
+  SimRecordingMessage,
+  SimRecordingStartedMessage,
   SimRenderStateMessage,
+  SimReplayRequestMessage,
+  SimReplayResultMessage,
   SimStateChannel,
   SimStats,
   SimStatsMessage,
+  SimTelemetryMessage,
   SimToMainMessage,
   SimWorkerScope,
 } from "./simProtocol";

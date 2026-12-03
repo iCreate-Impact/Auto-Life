@@ -128,7 +128,7 @@ To appeal to both the massive controller-based casual market and the dedicated f
 
 1. **Hybrid Client-Server Mesh:**
    - Open-world free roam utilizes dynamic spatial sharding (instancing drivers within 1.5 km of each other into seamless local bubbles).
-   - Ranked Sport Mode and Track Days run on authoritative 128 Hz dedicated tick-rate servers to ensure sub-millisecond collision accuracy and netcode stability.
+   - Ranked Sport Mode and Track Days run on authoritative 120 Hz dedicated tick-rate servers to ensure collision accuracy and netcode stability. The client simulation uses the same canonical 120 Hz rate.
 2. **Full Cross-Play & Cross-Progression:**
    - Unified accounts across PC, PlayStation, and Xbox with cross-platform parties and convoy voice communication.
 3. **Dynamic Weather & Day/Night Cycle:**

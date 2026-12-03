@@ -17,6 +17,8 @@ export interface SimVehicleState {
   quaternion: [number, number, number, number];
   linearVelocity: [number, number, number];
   speedMs: number;
+  /** Yaw angular velocity around the world up axis, in rad/s. */
+  yawRateRadS: number;
   wheels: SimWheelState[];
 }
 
@@ -47,6 +49,7 @@ export function createSimSnapshot(): SimSnapshot {
     quaternion: [0, 0, 0, 1],
     linearVelocity: [0, 0, 0],
     speedMs: 0,
+    yawRateRadS: 0,
     wheels: Array.from({ length: SIM_WHEEL_COUNT }, createWheelState),
   };
 }
@@ -92,6 +95,7 @@ export function copySimVehicleState(
   out.linearVelocity[1] = source.linearVelocity[1];
   out.linearVelocity[2] = source.linearVelocity[2];
   out.speedMs = source.speedMs;
+  out.yawRateRadS = source.yawRateRadS;
 
   for (let i = 0; i < SIM_WHEEL_COUNT; i += 1) {
     const from = source.wheels[i];
@@ -138,6 +142,11 @@ export function interpolateSimVehicleState(
     t,
   );
   out.speedMs = lerp(previous.speedMs, latest.speedMs, t);
+  out.yawRateRadS = lerp(
+    previous.yawRateRadS,
+    latest.yawRateRadS,
+    t,
+  );
 
   let qx = latest.quaternion[0];
   let qy = latest.quaternion[1];

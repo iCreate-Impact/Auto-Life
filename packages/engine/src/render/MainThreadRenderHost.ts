@@ -1,5 +1,6 @@
 import type {
   QualityTier,
+  SimTelemetry,
   TimedSimSnapshot,
 } from "@auto-life/shared";
 
@@ -126,8 +127,20 @@ export class MainThreadRenderHost implements RenderHost {
     }
   }
 
+  setForceVectorsVisible(visible: boolean): void {
+    if (!this.disposed) {
+      this.sceneRenderer.setForceVectorsVisible(visible);
+    }
+  }
+
   pushSimRenderState(snapshot: TimedSimSnapshot): void {
     this.pushInbox?.push(snapshot);
+  }
+
+  pushSimTelemetry(telemetry: SimTelemetry): void {
+    if (!this.disposed) {
+      this.sceneRenderer.setSimTelemetry(telemetry);
+    }
   }
 
   dispose(): void {

@@ -7,8 +7,10 @@ import type {
 } from "@auto-life/engine";
 import type {
   QualityTier,
+  SimReplayResult,
   SimStateChannel,
   SimStats,
+  SimTelemetry,
 } from "@auto-life/shared";
 import { create } from "zustand";
 
@@ -21,15 +23,28 @@ interface GameStore {
   tier: QualityTier | null;
   stateChannel: SimStateChannel | null;
   cameraMode: CameraMode;
+  assistsEnabled: boolean;
   stats: RenderStats | null;
   simStats: SimStats | null;
+  simTelemetry: SimTelemetry | null;
+  debugOverlayVisible: boolean;
+  forceVectorsVisible: boolean;
+  recording: boolean;
+  lastReplayResult: SimReplayResult | null;
   error: string | null;
   setBooting: () => void;
   setReady: (info: RenderReadyInfo) => void;
   setError: (message: string) => void;
   setStats: (stats: RenderStats) => void;
   setSimStats: (stats: SimStats) => void;
+  setSimTelemetry: (telemetry: SimTelemetry) => void;
+  setTier: (tier: QualityTier) => void;
   setCameraMode: (mode: CameraMode) => void;
+  setAssistsEnabled: (enabled: boolean) => void;
+  setDebugOverlayVisible: (visible: boolean) => void;
+  setForceVectorsVisible: (visible: boolean) => void;
+  setRecording: (recording: boolean) => void;
+  setLastReplayResult: (result: SimReplayResult | null) => void;
 }
 
 export const useGameStore = create<GameStore>((set) => ({
@@ -39,8 +54,14 @@ export const useGameStore = create<GameStore>((set) => ({
   tier: null,
   stateChannel: null,
   cameraMode: "chase",
+  assistsEnabled: true,
   stats: null,
   simStats: null,
+  simTelemetry: null,
+  debugOverlayVisible: false,
+  forceVectorsVisible: false,
+  recording: false,
+  lastReplayResult: null,
   error: null,
   setBooting: () =>
     set({
@@ -52,7 +73,13 @@ export const useGameStore = create<GameStore>((set) => ({
       error: null,
       stats: null,
       simStats: null,
+      simTelemetry: null,
+      debugOverlayVisible: false,
+      forceVectorsVisible: false,
+      recording: false,
+      lastReplayResult: null,
       cameraMode: "chase",
+      assistsEnabled: true,
     }),
   setReady: (info) =>
     set({
@@ -70,5 +97,14 @@ export const useGameStore = create<GameStore>((set) => ({
     }),
   setStats: (stats) => set({ stats }),
   setSimStats: (simStats) => set({ simStats }),
+  setSimTelemetry: (simTelemetry) => set({ simTelemetry }),
+  setTier: (tier) => set({ tier }),
   setCameraMode: (cameraMode) => set({ cameraMode }),
+  setAssistsEnabled: (assistsEnabled) => set({ assistsEnabled }),
+  setDebugOverlayVisible: (debugOverlayVisible) =>
+    set({ debugOverlayVisible }),
+  setForceVectorsVisible: (forceVectorsVisible) =>
+    set({ forceVectorsVisible }),
+  setRecording: (recording) => set({ recording }),
+  setLastReplayResult: (lastReplayResult) => set({ lastReplayResult }),
 }));

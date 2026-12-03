@@ -73,6 +73,7 @@ export class DemoVehicleSimulation implements Simulation {
     out.linearVelocity[1] = 0;
     out.linearVelocity[2] = cos(this.yawRad) * this.speedMs;
     out.speedMs = this.speedMs;
+    out.yawRateRadS = this.speedMs / DEMO_PATH_RADIUS_M;
 
     const steerRad = atan(DEMO_WHEELBASE_M / DEMO_PATH_RADIUS_M);
     for (let i = 0; i < out.wheels.length; i += 1) {

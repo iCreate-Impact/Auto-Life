@@ -12,6 +12,7 @@ import {
 } from "./RenderHost";
 import type {
   QualityTier,
+  SimTelemetry,
   TimedSimSnapshot,
 } from "@auto-life/shared";
 
@@ -90,6 +91,17 @@ export class WorkerRenderHost implements RenderHost {
     } satisfies MainToRenderMessage);
   }
 
+  setForceVectorsVisible(visible: boolean): void {
+    if (!this.ready || this.disposed) {
+      return;
+    }
+    this.worker.postMessage({
+      v: RENDER_PROTOCOL_VERSION,
+      type: "render/debug",
+      forceVectors: visible,
+    } satisfies MainToRenderMessage);
+  }
+
   pushSimRenderState(snapshot: TimedSimSnapshot): void {
     if (
       !this.ready ||
@@ -102,6 +114,17 @@ export class WorkerRenderHost implements RenderHost {
       v: RENDER_PROTOCOL_VERSION,
       type: "render/state",
       snapshot,
+    } satisfies MainToRenderMessage);
+  }
+
+  pushSimTelemetry(telemetry: SimTelemetry): void {
+    if (!this.ready || this.disposed) {
+      return;
+    }
+    this.worker.postMessage({
+      v: RENDER_PROTOCOL_VERSION,
+      type: "render/telemetry",
+      telemetry,
     } satisfies MainToRenderMessage);
   }
 

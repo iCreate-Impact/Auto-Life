@@ -28,6 +28,7 @@ function fillSnapshot(
   snapshot.linearVelocity[0] = 4;
   snapshot.linearVelocity[2] = 18;
   snapshot.speedMs = 18.4;
+  snapshot.yawRateRadS = 0.42;
   snapshot.wheels[0].spinRad = 42.5;
   snapshot.wheels[0].steerRad = 0.08;
   snapshot.wheels[0].suspensionCompressionM = 0.07;
@@ -60,6 +61,7 @@ describe("shared render-state ring", () => {
     expect(out.quaternion[3]).toBeCloseTo(Math.sqrt(0.75), 5);
     expect(out.linearVelocity[2]).toBeCloseTo(18, 5);
     expect(out.speedMs).toBeCloseTo(18.4, 5);
+    expect(out.yawRateRadS).toBeCloseTo(0.42, 5);
     expect(out.wheels[0]?.spinRad).toBeCloseTo(42.5, 5);
     expect(out.wheels[0]?.steerRad).toBeCloseTo(0.08, 5);
     expect(out.wheels[0]?.contact).toBe(true);
@@ -83,7 +85,7 @@ describe("shared render-state ring", () => {
 
   it("exposes a stable, versioned layout", () => {
     expect(SIM_STATE_SLOT_COUNT).toBe(4);
-    expect(SIM_STATE_BUFFER_BYTES).toBe(32 + 4 * 136);
+    expect(SIM_STATE_BUFFER_BYTES).toBe(32 + 4 * 144);
   });
 });
 
@@ -93,6 +95,7 @@ describe("snapshot interpolation", () => {
   previous.position[0] = 0;
   previous.position[2] = 10;
   previous.speedMs = 10;
+  previous.yawRateRadS = 0.1;
   previous.quaternion[1] = 0;
   previous.quaternion[3] = 1;
   previous.wheels[0]!.spinRad = 10;
@@ -104,6 +107,7 @@ describe("snapshot interpolation", () => {
   latest.position[0] = 2;
   latest.position[2] = 20;
   latest.speedMs = 14;
+  latest.yawRateRadS = 0.5;
   latest.quaternion[1] = 1;
   latest.quaternion[3] = 0;
   latest.wheels[0]!.spinRad = 30;
@@ -116,6 +120,7 @@ describe("snapshot interpolation", () => {
     expect(out.position[0]).toBeCloseTo(0.5, 12);
     expect(out.position[2]).toBeCloseTo(12.5, 12);
     expect(out.speedMs).toBeCloseTo(11, 12);
+    expect(out.yawRateRadS).toBeCloseTo(0.2, 12);
     expect(out.wheels[0]?.spinRad).toBeCloseTo(15, 12);
     expect(out.wheels[0]?.contact).toBe(true);
 

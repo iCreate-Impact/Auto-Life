@@ -15,6 +15,7 @@ export function createCarRenderState(): CarRenderState {
     quaternion: [0, Math.sin(halfYaw), 0, Math.cos(halfYaw)],
     linearVelocity: [0, 0, 0],
     speedMs: 0,
+    yawRateRadS: 0,
     wheels: Array.from(
       { length: SIM_WHEEL_COUNT },
       createWheelRenderState,

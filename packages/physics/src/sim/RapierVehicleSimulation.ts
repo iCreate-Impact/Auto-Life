@@ -9,83 +9,174 @@ import type {
 import {
   CAR_SPAWN,
   GROUND_SIZE_M,
+  NEUTRAL_INPUT,
   PROTOTYPE_CAR_DEFINITION,
   SIM_DT_SECONDS,
   WORLD_OBSTACLES,
   type CarDefinition,
+  type InputFrame,
   type SimSnapshot,
+  type SimTelemetry,
+  type VehicleDeterministicState,
+  type WheelDefinition,
 } from "@auto-life/shared";
 
-import { cos, sin } from "../math/trig";
+import { atan2, cos, sin } from "../math/trig";
+import {
+  cross,
+  dot,
+  normalize,
+  projectOnPlane,
+  rotateVector,
+} from "../math/vec3";
+import {
+  brakeTorquePerWheelNm,
+  driveTorquePerDrivenWheelNm,
+  engineRpmFromWheelSpeed,
+  sampleEngineTorqueNm,
+} from "../vehicle/Drivetrain";
+import {
+  NOOP_VEHICLE_EXTENSION_HOOKS,
+  type AerodynamicsSample,
+  type SlipstreamSample,
+  type TireExtensionSample,
+  type VehicleExtensionHooks,
+} from "../vehicle/ExtensionHooks";
+import { computeTireForces, relaxSlip } from "../vehicle/Pacejka";
+import {
+  compressionFromRayDistance,
+  suspensionForceFromDefinition,
+} from "../vehicle/Suspension";
 import type { Simulation } from "./types";
 
 const GRAVITY: Vector = { x: 0, y: -9.81, z: 0 };
 const IDENTITY_ROTATION: Rotation = { x: 0, y: 0, z: 0, w: 1 };
 const STATIC_RAY_PADDING_M = 0.002;
 const SOLVER_ITERATIONS = 12;
+const SPEED_FLOOR_MS = 1.5;
+const MAX_SLIP_RATIO = 4;
+const MAX_SLIP_ANGLE_RAD = Math.PI * 0.5;
+const AUTO_UPSHIFT_MARGIN_RPM = 250;
+const TAU = Math.PI * 2;
 
 interface WheelRuntime {
-  readonly definition: CarDefinition["wheels"][number];
+  readonly index: number;
+  readonly definition: WheelDefinition;
+  readonly extensionSample: TireExtensionSample;
   readonly worldHardpoint: Vector;
+  readonly contactPoint: Vector;
+  readonly normal: Vector;
+  readonly forward: Vector;
+  readonly right: Vector;
+  readonly hardpointVelocity: Vector;
+  readonly contactVelocity: Vector;
+  readonly tireForce: Vector;
+  readonly normalImpulse: Vector;
+  readonly tireImpulse: Vector;
   compressionM: number;
   contact: boolean;
+  hadContact: boolean;
   spinRad: number;
+  angularVelocityRadS: number;
   steerRad: number;
+  slipRatio: number;
+  slipAngleRad: number;
+  normalLoadN: number;
+  longitudinalForceN: number;
+  lateralForceN: number;
+  frictionUsage: number;
+  surfaceTempC: number;
+  wear01: number;
 }
 
 /**
- * Chassis and raycast suspension. Tires and the drivetrain are added in chunk
- * 4b; this stage intentionally lets the body settle under gravity so the
- * spring/damper/bump-stop system can be validated in isolation.
+ * Chassis + four raycast wheels. The tire model consumes suspension normal
+ * load and wheel angular speed; the resulting forces act on the chassis at the
+ * contact patches, so pitch, roll and weight transfer are emergent.
  */
 export class RapierVehicleSimulation implements Simulation {
   tick = 0;
   simTimeSeconds = 0;
 
   private readonly car: CarDefinition;
+  private readonly hooks: VehicleExtensionHooks;
   private readonly world: World;
   private readonly chassis: RigidBody;
   private readonly wheels: WheelRuntime[];
+  private readonly drivenWheelIndices: number[];
+  private readonly aeroSample: AerodynamicsSample = {
+    speedMs: 0,
+    yawRateRadS: 0,
+  };
+  private readonly slipstreamSample: SlipstreamSample = {
+    speedMs: 0,
+    lateralOffsetM: 0,
+  };
   private readonly ray: Ray;
   private readonly bodyTranslation: Vector = { x: 0, y: 0, z: 0 };
   private readonly bodyRotation: Rotation = { x: 0, y: 0, z: 0, w: 1 };
+  private readonly down: Vector = { x: 0, y: 0, z: 0 };
   private readonly bodyLinvel: Vector = { x: 0, y: 0, z: 0 };
   private readonly bodyAngvel: Vector = { x: 0, y: 0, z: 0 };
-  private readonly pointVelocity: Vector = { x: 0, y: 0, z: 0 };
-  private readonly down: Vector = { x: 0, y: 0, z: 0 };
-  private readonly impulse: Vector = { x: 0, y: 0, z: 0 };
 
-  constructor(car: CarDefinition = PROTOTYPE_CAR_DEFINITION) {
+  private input: InputFrame = NEUTRAL_INPUT;
+  private lastInputSequence = -1;
+  private pendingShift = 0;
+  private gear = 1;
+  private shiftTimerSeconds = 0;
+  private engineRpm = 0;
+  private engineTorqueNm = 0;
+  private driveTorquePerWheelNm = 0;
+
+  constructor(
+    car: CarDefinition = PROTOTYPE_CAR_DEFINITION,
+    hooks: VehicleExtensionHooks = NOOP_VEHICLE_EXTENSION_HOOKS,
+  ) {
     this.car = car;
+    this.hooks = hooks;
     this.world = new RAPIER.World(GRAVITY);
     this.world.timestep = SIM_DT_SECONDS;
     this.world.numSolverIterations = SOLVER_ITERATIONS;
 
     this.createStaticWorld();
     this.chassis = this.createChassis();
-    this.wheels = car.wheels.map((definition) => ({
-      definition,
-      worldHardpoint: { x: 0, y: 0, z: 0 },
-      compressionM: 0,
-      contact: false,
-      spinRad: 0,
-      steerRad: 0,
-    }));
+    this.wheels = car.wheels.map((wheel, index) =>
+      createWheelRuntime(wheel, index),
+    );
+    this.drivenWheelIndices = car.wheels
+      .map((wheel, index) => (wheel.driven ? index : -1))
+      .filter((index) => index >= 0);
     this.ray = new RAPIER.Ray(
       { x: 0, y: 0, z: 0 },
       { x: 0, y: -1, z: 0 },
     );
   }
 
+  setInput(input: InputFrame): void {
+    if (input.sequence !== this.lastInputSequence) {
+      this.lastInputSequence = input.sequence;
+      if (input.shiftUp) {
+        this.pendingShift = 1;
+      } else if (input.shiftDown) {
+        this.pendingShift = -1;
+      }
+    }
+    this.input = input;
+  }
+
   step(): void {
     this.tick += 1;
     this.readChassisState();
+    this.updateDrivetrain();
 
     for (const wheel of this.wheels) {
-      this.updateSuspension(wheel);
+      this.updateWheel(wheel);
     }
 
     this.world.step();
+    this.chassis.linvel(this.bodyLinvel);
+    this.chassis.angvel(this.bodyAngvel);
+    this.publishExtensionSamples();
     this.simTimeSeconds = this.tick * SIM_DT_SECONDS;
   }
 
@@ -106,11 +197,8 @@ export class RapierVehicleSimulation implements Simulation {
     out.linearVelocity[0] = velocity.x;
     out.linearVelocity[1] = velocity.y;
     out.linearVelocity[2] = velocity.z;
-    out.speedMs = Math.sqrt(
-      velocity.x * velocity.x +
-        velocity.y * velocity.y +
-        velocity.z * velocity.z,
-    );
+    out.speedMs = Math.hypot(velocity.x, velocity.y, velocity.z);
+    out.yawRateRadS = this.bodyAngvel.y;
 
     for (let index = 0; index < this.wheels.length; index += 1) {
       const wheel = this.wheels[index];
@@ -125,13 +213,114 @@ export class RapierVehicleSimulation implements Simulation {
     }
   }
 
-  dispose(): void {
-    this.world.free();
+  getCarId(): string {
+    return this.car.id;
   }
 
-  /** Diagnostics only: allows tests and the debug overlay to spot sleep. */
+  getDeterministicState(): VehicleDeterministicState {
+    const translation = this.chassis.translation(this.bodyTranslation);
+    const rotation = this.chassis.rotation(this.bodyRotation);
+    const linvel = this.chassis.linvel(this.bodyLinvel);
+    const angvel = this.chassis.angvel(this.bodyAngvel);
+
+    return {
+      tick: this.tick,
+      simTimeSeconds: this.simTimeSeconds,
+      position: [translation.x, translation.y, translation.z],
+      rotation: [rotation.x, rotation.y, rotation.z, rotation.w],
+      linearVelocity: [linvel.x, linvel.y, linvel.z],
+      angularVelocity: [angvel.x, angvel.y, angvel.z],
+      gear: this.gear,
+      pendingShift: this.pendingShift,
+      shiftTimerSeconds: this.shiftTimerSeconds,
+      engineRpm: this.engineRpm,
+      engineTorqueNm: this.engineTorqueNm,
+      driveTorquePerWheelNm: this.driveTorquePerWheelNm,
+      wheels: this.wheels.map((wheel) => ({
+        spinRad: wheel.spinRad,
+        angularVelocityRadS: wheel.angularVelocityRadS,
+        steerRad: wheel.steerRad,
+        compressionM: wheel.compressionM,
+        slipRatio: wheel.slipRatio,
+        slipAngleRad: wheel.slipAngleRad,
+        normalLoadN: wheel.normalLoadN,
+        longitudinalForceN: wheel.longitudinalForceN,
+        lateralForceN: wheel.lateralForceN,
+        frictionUsage: wheel.frictionUsage,
+        contact: wheel.contact,
+        hadContact: wheel.hadContact,
+        surfaceTempC: wheel.surfaceTempC,
+        wear01: wheel.wear01,
+      })),
+    };
+  }
+
+  writeTelemetry(out: SimTelemetry): void {
+    out.tick = this.tick;
+    out.simTimeSeconds = this.simTimeSeconds;
+    out.gear = this.gear;
+    out.engineRpm = this.engineRpm;
+    out.engineTorqueNm = this.engineTorqueNm;
+    out.driveTorquePerWheelNm = this.driveTorquePerWheelNm;
+
+    for (let index = 0; index < this.wheels.length; index += 1) {
+      const wheel = this.wheels[index];
+      const wheelOut = out.wheels[index];
+      if (!wheel || !wheelOut) {
+        continue;
+      }
+      wheelOut.wheelIndex = wheel.index;
+      wheelOut.slipRatio = wheel.slipRatio;
+      wheelOut.slipAngleRad = wheel.slipAngleRad;
+      wheelOut.normalLoadN = wheel.normalLoadN;
+      wheelOut.longitudinalForceN = wheel.longitudinalForceN;
+      wheelOut.lateralForceN = wheel.lateralForceN;
+      wheelOut.frictionUsage = wheel.frictionUsage;
+      wheelOut.angularVelocityRadS = wheel.angularVelocityRadS;
+      wheelOut.contact = wheel.contact;
+    }
+  }
+
+  getDebugState(): {
+    gear: number;
+    engineRpm: number;
+    engineTorqueNm: number;
+    driveTorquePerWheelNm: number;
+    wheels: readonly {
+      slipRatio: number;
+      slipAngleRad: number;
+      normalLoadN: number;
+      longitudinalForceN: number;
+      lateralForceN: number;
+      frictionUsage: number;
+      angularVelocityRadS: number;
+      contact: boolean;
+    }[];
+  } {
+    return {
+      gear: this.gear,
+      engineRpm: this.engineRpm,
+      engineTorqueNm: this.engineTorqueNm,
+      driveTorquePerWheelNm: this.driveTorquePerWheelNm,
+      wheels: this.wheels.map((wheel) => ({
+        slipRatio: wheel.slipRatio,
+        slipAngleRad: wheel.slipAngleRad,
+        normalLoadN: wheel.normalLoadN,
+        longitudinalForceN: wheel.longitudinalForceN,
+        lateralForceN: wheel.lateralForceN,
+        frictionUsage: wheel.frictionUsage,
+        angularVelocityRadS: wheel.angularVelocityRadS,
+        contact: wheel.contact,
+      })),
+    };
+  }
+
   isSleeping(): boolean {
     return this.chassis.isSleeping();
+  }
+
+  dispose(): void {
+    this.world.free();
   }
 
   private createStaticWorld(): void {
@@ -206,31 +395,96 @@ export class RapierVehicleSimulation implements Simulation {
     this.chassis.rotation(this.bodyRotation);
     this.chassis.linvel(this.bodyLinvel);
     this.chassis.angvel(this.bodyAngvel);
-    rotateVector(
-      this.bodyRotation,
-      0,
-      -1,
-      0,
-      this.down,
+    rotateVector(this.bodyRotation, 0, -1, 0, this.down);
+  }
+
+  private updateDrivetrain(): void {
+    const gearbox = this.car.drivetrain.gearbox;
+    const engine = this.car.drivetrain.engine;
+    const drivenOmega = this.averageDrivenWheelSpeed();
+    const wheelRpm = engineRpmFromWheelSpeed(
+      drivenOmega,
+      gearbox,
+      this.gear,
+    );
+    this.engineRpm = Math.max(engine.idleRpm, wheelRpm);
+
+    const maxGear = gearbox.gearRatios.length;
+    let shifting = false;
+    if (this.pendingShift !== 0 && this.shiftTimerSeconds <= 0) {
+      const nextGear = clamp(
+        this.gear + this.pendingShift,
+        -1,
+        maxGear,
+      );
+      if (nextGear !== this.gear) {
+        this.gear = nextGear;
+        this.shiftTimerSeconds = gearbox.shiftTimeSeconds;
+        shifting = true;
+      }
+      this.pendingShift = 0;
+    }
+
+    if (
+      !shifting &&
+      this.shiftTimerSeconds <= 0 &&
+      this.gear >= 1 &&
+      this.input.throttle > 0.05 &&
+      this.engineRpm > engine.redlineRpm - AUTO_UPSHIFT_MARGIN_RPM &&
+      this.gear < maxGear
+    ) {
+      this.gear += 1;
+      this.shiftTimerSeconds = gearbox.shiftTimeSeconds;
+      shifting = true;
+    }
+
+    if (this.shiftTimerSeconds > 0) {
+      this.shiftTimerSeconds = Math.max(
+        0,
+        this.shiftTimerSeconds - SIM_DT_SECONDS,
+      );
+      this.engineTorqueNm = 0;
+      this.driveTorquePerWheelNm = 0;
+      return;
+    }
+
+    const effectiveThrottle =
+      this.input.throttle * (1 - this.input.clutch);
+    this.engineTorqueNm =
+      sampleEngineTorqueNm(engine, this.engineRpm) *
+      effectiveThrottle;
+    this.driveTorquePerWheelNm = driveTorquePerDrivenWheelNm(
+      engine,
+      gearbox,
+      this.gear,
+      this.engineRpm,
+      effectiveThrottle,
+      this.drivenWheelIndices.length,
     );
   }
 
-  private updateSuspension(wheel: WheelRuntime): void {
-    const definition = wheel.definition;
-    const hardpoint = rotateVector(
-      this.bodyRotation,
-      definition.hardpointM[0],
-      definition.hardpointM[1],
-      definition.hardpointM[2],
-      wheel.worldHardpoint,
-    );
-    hardpoint.x += this.bodyTranslation.x;
-    hardpoint.y += this.bodyTranslation.y;
-    hardpoint.z += this.bodyTranslation.z;
+  private averageDrivenWheelSpeed(): number {
+    if (this.drivenWheelIndices.length === 0) {
+      return 0;
+    }
+    let sum = 0;
+    for (const index of this.drivenWheelIndices) {
+      sum += this.wheels[index]?.angularVelocityRadS ?? 0;
+    }
+    return sum / this.drivenWheelIndices.length;
+  }
 
-    this.ray.origin.x = hardpoint.x;
-    this.ray.origin.y = hardpoint.y;
-    this.ray.origin.z = hardpoint.z;
+  private updateWheel(wheel: WheelRuntime): void {
+    const definition = wheel.definition;
+    wheel.steerRad = definition.steerable
+      ? this.input.steer *
+        ((this.car.steering.maxAngleDeg * Math.PI) / 180)
+      : 0;
+
+    this.placeHardpoint(wheel);
+    this.ray.origin.x = wheel.worldHardpoint.x;
+    this.ray.origin.y = wheel.worldHardpoint.y;
+    this.ray.origin.z = wheel.worldHardpoint.z;
     this.ray.dir.x = this.down.x;
     this.ray.dir.y = this.down.y;
     this.ray.dir.z = this.down.z;
@@ -249,89 +503,304 @@ export class RapierVehicleSimulation implements Simulation {
       this.chassis,
     );
 
+    const driveTorque = definition.driven
+      ? this.driveTorquePerWheelNm
+      : 0;
+    const axle = definition.steerable ? "front" : "rear";
+    const brakeTorque = brakeTorquePerWheelNm(
+      this.car.drivetrain.brakes,
+      this.input.brake,
+      this.input.handbrake,
+      axle,
+    );
+
     if (!hit) {
-      wheel.contact = false;
-      wheel.compressionM = 0;
+      this.clearWheelContact(wheel);
+      this.integrateWheelSpin(wheel, driveTorque, brakeTorque, 0);
       return;
     }
 
     wheel.contact = true;
-    const compression = clamp(
-      this.car.suspension.restLengthM +
-        definition.radiusM -
-        hit.timeOfImpact,
-      0,
+    copyVector(wheel.normal, hit.normal);
+    wheel.compressionM = compressionFromRayDistance(
+      this.car.suspension.restLengthM,
+      definition.radiusM,
+      hit.timeOfImpact,
       this.car.suspension.maxCompressionM,
     );
-    wheel.compressionM = compression;
 
-    const suspension = this.car.suspension;
-    let force = suspension.springRateNPerM * compression;
-    if (compression > suspension.bumpStopTravelM) {
-      force +=
-        suspension.bumpStopRateNPerM *
-        (compression - suspension.bumpStopTravelM);
-    }
-
-    this.chassis.velocityAtPoint(hardpoint, this.pointVelocity);
-    const normal = hit.normal;
-    const compressionVelocity = -(
-      this.pointVelocity.x * normal.x +
-      this.pointVelocity.y * normal.y +
-      this.pointVelocity.z * normal.z
+    this.chassis.velocityAtPoint(
+      wheel.worldHardpoint,
+      wheel.hardpointVelocity,
     );
-    const damperRate =
-      compressionVelocity >= 0
-        ? suspension.damperCompressionNsPerM
-        : suspension.damperReboundNsPerM;
-    force += damperRate * compressionVelocity;
+    const compressionVelocity = -dot(
+      wheel.hardpointVelocity,
+      wheel.normal,
+    );
+    wheel.normalLoadN = suspensionForceFromDefinition(
+      this.car.suspension,
+      wheel.compressionM,
+      compressionVelocity,
+    );
 
-    if (!Number.isFinite(force) || force <= 0) {
-      return;
+    if (wheel.normalLoadN > 0) {
+      wheel.normalImpulse.x = wheel.normal.x * wheel.normalLoadN *
+        SIM_DT_SECONDS;
+      wheel.normalImpulse.y = wheel.normal.y * wheel.normalLoadN *
+        SIM_DT_SECONDS;
+      wheel.normalImpulse.z = wheel.normal.z * wheel.normalLoadN *
+        SIM_DT_SECONDS;
+      this.chassis.applyImpulseAtPoint(
+        wheel.normalImpulse,
+        wheel.worldHardpoint,
+        true,
+      );
     }
 
-    const impulseMagnitude = force * SIM_DT_SECONDS;
-    this.impulse.x = normal.x * impulseMagnitude;
-    this.impulse.y = normal.y * impulseMagnitude;
-    this.impulse.z = normal.z * impulseMagnitude;
+    wheel.contactPoint.x =
+      wheel.worldHardpoint.x + this.down.x * hit.timeOfImpact;
+    wheel.contactPoint.y =
+      wheel.worldHardpoint.y + this.down.y * hit.timeOfImpact;
+    wheel.contactPoint.z =
+      wheel.worldHardpoint.z + this.down.z * hit.timeOfImpact;
+
+    this.computeWheelAxes(wheel);
+    this.chassis.velocityAtPoint(
+      wheel.contactPoint,
+      wheel.contactVelocity,
+    );
+    const vLong = dot(wheel.contactVelocity, wheel.forward);
+    const vLat = dot(wheel.contactVelocity, wheel.right);
+    const targetSlipRatio = clamp(
+      (wheel.angularVelocityRadS * definition.radiusM - vLong) /
+        Math.max(SPEED_FLOOR_MS, Math.abs(vLong)),
+      -MAX_SLIP_RATIO,
+      MAX_SLIP_RATIO,
+    );
+    const targetSlipAngle = clamp(
+      atan2(-vLat, Math.abs(vLong) + 0.5),
+      -MAX_SLIP_ANGLE_RAD,
+      MAX_SLIP_ANGLE_RAD,
+    );
+    const travelledM =
+      Math.max(Math.hypot(vLong, vLat), 0.5) * SIM_DT_SECONDS;
+    wheel.slipRatio = relaxSlip(
+      wheel.hadContact ? wheel.slipRatio : targetSlipRatio,
+      targetSlipRatio,
+      travelledM,
+      this.car.tire.relaxationLengthM,
+    );
+    wheel.slipAngleRad = relaxSlip(
+      wheel.hadContact ? wheel.slipAngleRad : targetSlipAngle,
+      targetSlipAngle,
+      travelledM,
+      this.car.tire.relaxationLengthM,
+    );
+    wheel.hadContact = true;
+
+    const tire = computeTireForces({
+      normalLoadN: wheel.normalLoadN,
+      slipRatio: wheel.slipRatio,
+      slipAngleRad: wheel.slipAngleRad,
+      longitudinal: this.car.tire.pacejka.longitudinal,
+      lateral: this.car.tire.pacejka.lateral,
+    });
+    const rollingResistance =
+      this.car.tire.rollingResistanceCoefficient *
+      wheel.normalLoadN *
+      clamp(vLong / 2, -1, 1);
+    wheel.longitudinalForceN =
+      tire.longitudinalForceN - rollingResistance;
+    wheel.lateralForceN = tire.lateralForceN;
+    wheel.frictionUsage = tire.frictionUsage;
+
+    wheel.tireForce.x =
+      wheel.forward.x * wheel.longitudinalForceN +
+      wheel.right.x * wheel.lateralForceN;
+    wheel.tireForce.y =
+      wheel.forward.y * wheel.longitudinalForceN +
+      wheel.right.y * wheel.lateralForceN;
+    wheel.tireForce.z =
+      wheel.forward.z * wheel.longitudinalForceN +
+      wheel.right.z * wheel.lateralForceN;
+    wheel.tireImpulse.x = wheel.tireForce.x * SIM_DT_SECONDS;
+    wheel.tireImpulse.y = wheel.tireForce.y * SIM_DT_SECONDS;
+    wheel.tireImpulse.z = wheel.tireForce.z * SIM_DT_SECONDS;
     this.chassis.applyImpulseAtPoint(
-      this.impulse,
-      hardpoint,
+      wheel.tireImpulse,
+      wheel.contactPoint,
       true,
+    );
+
+    this.integrateWheelSpin(
+      wheel,
+      driveTorque,
+      brakeTorque,
+      wheel.longitudinalForceN,
+    );
+  }
+
+  private publishExtensionSamples(): void {
+    const speedMs = Math.hypot(
+      this.bodyLinvel.x,
+      this.bodyLinvel.y,
+      this.bodyLinvel.z,
+    );
+    for (const wheel of this.wheels) {
+      const sample = wheel.extensionSample;
+      sample.wheelIndex = wheel.index;
+      sample.surfaceTempC = wheel.surfaceTempC;
+      sample.wear01 = wheel.wear01;
+      sample.slipRatio = wheel.slipRatio;
+      sample.slipAngleRad = wheel.slipAngleRad;
+      sample.normalLoadN = wheel.normalLoadN;
+      sample.frictionUsage = wheel.frictionUsage;
+      this.hooks.onTireSample?.(sample);
+    }
+    this.aeroSample.speedMs = speedMs;
+    this.aeroSample.yawRateRadS = this.bodyAngvel.y;
+    this.hooks.onAerodynamics?.(this.aeroSample);
+    this.slipstreamSample.speedMs = speedMs;
+    this.slipstreamSample.lateralOffsetM = 0;
+    this.hooks.onSlipstream?.(this.slipstreamSample);
+  }
+
+  private placeHardpoint(wheel: WheelRuntime): void {
+    const definition = wheel.definition;
+    rotateVector(
+      this.bodyRotation,
+      definition.hardpointM[0],
+      definition.hardpointM[1],
+      definition.hardpointM[2],
+      wheel.worldHardpoint,
+    );
+    wheel.worldHardpoint.x += this.bodyTranslation.x;
+    wheel.worldHardpoint.y += this.bodyTranslation.y;
+    wheel.worldHardpoint.z += this.bodyTranslation.z;
+  }
+
+  private computeWheelAxes(wheel: WheelRuntime): void {
+    const steerSin = sin(wheel.steerRad);
+    const steerCos = cos(wheel.steerRad);
+    rotateVector(
+      this.bodyRotation,
+      steerSin,
+      0,
+      steerCos,
+      wheel.forward,
+    );
+    if (!projectOnPlane(wheel.forward, wheel.normal)) {
+      rotateVector(this.bodyRotation, 0, 0, 1, wheel.forward);
+      projectOnPlane(wheel.forward, wheel.normal);
+    }
+    cross(wheel.right, wheel.normal, wheel.forward);
+    normalize(wheel.right);
+  }
+
+  private clearWheelContact(wheel: WheelRuntime): void {
+    wheel.contact = false;
+    wheel.hadContact = false;
+    wheel.compressionM = 0;
+    wheel.normalLoadN = 0;
+    wheel.slipRatio = 0;
+    wheel.slipAngleRad = 0;
+    wheel.longitudinalForceN = 0;
+    wheel.lateralForceN = 0;
+    wheel.frictionUsage = 0;
+  }
+
+  private integrateWheelSpin(
+    wheel: WheelRuntime,
+    driveTorque: number,
+    brakeTorque: number,
+    tireLongitudinalForceN: number,
+  ): void {
+    const inertia = wheel.definition.inertiaKgM2;
+    const tireTorque =
+      -tireLongitudinalForceN * wheel.definition.radiusM;
+    let omega =
+      wheel.angularVelocityRadS +
+      ((driveTorque + tireTorque) / inertia) * SIM_DT_SECONDS;
+
+    const brakeDelta = (brakeTorque / inertia) * SIM_DT_SECONDS;
+    if (omega > 0) {
+      omega = Math.max(0, omega - brakeDelta);
+    } else if (omega < 0) {
+      omega = Math.min(0, omega + brakeDelta);
+    }
+    wheel.angularVelocityRadS = omega;
+    wheel.spinRad = wrapAngle(
+      wheel.spinRad + omega * SIM_DT_SECONDS,
     );
   }
 }
-
-/** Must be awaited once before constructing a Rapier simulation. */
-let physicsInit: Promise<void> | null = null;
 
 export function initVehiclePhysics(): Promise<void> {
   physicsInit ??= RAPIER.init();
   return physicsInit;
 }
 
-function rotateVector(
-  rotation: Rotation,
-  x: number,
-  y: number,
-  z: number,
-  out: Vector,
-): Vector {
-  const tx = 2 * (rotation.y * z - rotation.z * y);
-  const ty = 2 * (rotation.z * x - rotation.x * z);
-  const tz = 2 * (rotation.x * y - rotation.y * x);
-  out.x = x + rotation.w * tx + rotation.y * tz - rotation.z * ty;
-  out.y = y + rotation.w * ty + rotation.z * tx - rotation.x * tz;
-  out.z = z + rotation.w * tz + rotation.x * ty - rotation.y * tx;
-  return out;
+let physicsInit: Promise<void> | null = null;
+
+function createWheelRuntime(
+  definition: WheelDefinition,
+  index: number,
+): WheelRuntime {
+  return {
+    index,
+    definition,
+    extensionSample: {
+      wheelIndex: index,
+      surfaceTempC: 20,
+      wear01: 0,
+      slipRatio: 0,
+      slipAngleRad: 0,
+      normalLoadN: 0,
+      frictionUsage: 0,
+    },
+    worldHardpoint: { x: 0, y: 0, z: 0 },
+    contactPoint: { x: 0, y: 0, z: 0 },
+    normal: { x: 0, y: 1, z: 0 },
+    forward: { x: 0, y: 0, z: 1 },
+    right: { x: 1, y: 0, z: 0 },
+    hardpointVelocity: { x: 0, y: 0, z: 0 },
+    contactVelocity: { x: 0, y: 0, z: 0 },
+    tireForce: { x: 0, y: 0, z: 0 },
+    normalImpulse: { x: 0, y: 0, z: 0 },
+    tireImpulse: { x: 0, y: 0, z: 0 },
+    compressionM: 0,
+    contact: false,
+    hadContact: false,
+    spinRad: 0,
+    angularVelocityRadS: 0,
+    steerRad: 0,
+    slipRatio: 0,
+    slipAngleRad: 0,
+    normalLoadN: 0,
+    longitudinalForceN: 0,
+    lateralForceN: 0,
+    frictionUsage: 0,
+    surfaceTempC: 20,
+    wear01: 0,
+  };
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
+function copyVector(out: Vector, input: Vector): void {
+  out.x = input.x;
+  out.y = input.y;
+  out.z = input.z;
 }
 
 function tupleToVector(
   value: readonly [number, number, number],
 ): Vector {
   return { x: value[0], y: value[1], z: value[2] };
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function wrapAngle(angle: number): number {
+  return ((angle + Math.PI) % TAU + TAU) % TAU - Math.PI;
 }

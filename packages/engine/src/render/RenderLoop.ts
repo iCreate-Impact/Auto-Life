@@ -1,5 +1,6 @@
 import { STORE_UPDATE_HZ } from "@auto-life/shared";
 
+import { nextAdaptiveScale } from "./adaptiveResolution";
 import { createCarRenderState } from "./carRenderState";
 import type { SceneRenderer } from "./SceneRenderer";
 import { RollingWindow } from "./stats";
@@ -14,6 +15,8 @@ const STATS_INTERVAL_MS = 1000 / STORE_UPDATE_HZ;
 const MAX_FRAME_DELTA_S = 0.1;
 const STATS_WINDOW_FRAMES = 240;
 const STATE_AGE_WINDOW_FRAMES = 240;
+const ADAPTIVE_INTERVAL_MS = 2000;
+const ADAPTIVE_MIN_FRAMES = 60;
 
 export interface RenderLoopOptions {
   sceneRenderer: SceneRenderer;
@@ -35,6 +38,7 @@ export class RenderLoop {
   private frameHandle: number | null = null;
   private lastTimeMs = 0;
   private lastStatsTimeMs = 0;
+  private lastAdaptiveTimeMs = 0;
   private elapsedSeconds = 0;
   private latestStats: RenderStats | null = null;
 
@@ -47,6 +51,7 @@ export class RenderLoop {
     this.running = true;
     this.lastTimeMs = 0;
     this.lastStatsTimeMs = 0;
+    this.lastAdaptiveTimeMs = 0;
     this.elapsedSeconds = 0;
     this.frameWindow.reset();
     this.renderWindow.reset();
@@ -104,6 +109,21 @@ export class RenderLoop {
 
       if (this.lastStatsTimeMs === 0) {
         this.lastStatsTimeMs = timeMs;
+      }
+      if (this.lastAdaptiveTimeMs === 0) {
+        this.lastAdaptiveTimeMs = timeMs;
+      }
+      if (
+        timeMs - this.lastAdaptiveTimeMs >= ADAPTIVE_INTERVAL_MS &&
+        this.frameWindow.count >= ADAPTIVE_MIN_FRAMES
+      ) {
+        const currentScale = this.options.sceneRenderer.getAdaptiveScale();
+        const nextScale = nextAdaptiveScale(
+          currentScale,
+          this.frameWindow.average(),
+        );
+        this.options.sceneRenderer.setAdaptiveScale(nextScale);
+        this.lastAdaptiveTimeMs = timeMs;
       }
       if (timeMs - this.lastStatsTimeMs >= STATS_INTERVAL_MS) {
         this.publishStats(timeMs);
