@@ -41,6 +41,43 @@ function gates(lengthM: number): TrackGate[] {
   ];
 }
 
+function hillclimbInput(): Record<string, unknown> {
+  const trackSpline: TrackSplineDefinition = {
+    interpolation: "centripetal-catmull-rom",
+    sampleSpacingM: 5,
+    points: [
+      { positionM: [0, 0, 0], widthM: 9, bankingRad: 0 },
+      { positionM: [0, 15, 100], widthM: 9, bankingRad: 0.02 },
+      { positionM: [0, 35, 200], widthM: 9, bankingRad: 0 },
+    ],
+  };
+  const lengthM = sampleTrackSpline(trackSpline, false).lengthM;
+  return {
+    schemaVersion: 1,
+    id: "test-hill",
+    revision: 1,
+    name: "Test Hill",
+    kind: "hillclimb",
+    closed: false,
+    spline: trackSpline,
+    gates: [
+      { id: "start", kind: "start", sM: 0, widthM: 9, heightM: 6 },
+      { id: "sector-1", kind: "sector", sM: lengthM * 0.5, widthM: 9, heightM: 6 },
+      { id: "finish", kind: "finish", sM: lengthM, widthM: 9, heightM: 6 },
+    ],
+    sectors: [
+      { index: 1, startGateId: "start", endGateId: "sector-1" },
+      { index: 2, startGateId: "sector-1", endGateId: "finish" },
+    ],
+    surfaces: [
+      { id: "asphalt", surface: "asphalt", sStartM: 0, sEndM: lengthM },
+    ],
+    kerbs: [],
+    walls: [],
+    boundsM: { min: [-20, -5, -20], max: [20, 55, 240] },
+  };
+}
+
 function trackInput(): Record<string, unknown> {
   const trackSpline = spline();
   const lengthM = sampleTrackSpline(trackSpline, true).lengthM;
@@ -82,6 +119,13 @@ describe("track definition validation", () => {
     expect(track.kind).toBe("circuit");
     expect(track.closed).toBe(true);
     expect(track.sectors).toHaveLength(3);
+  });
+
+  it("accepts an open hillclimb with start and finish gates", () => {
+    const track = validateTrackDefinition(hillclimbInput());
+    expect(track.kind).toBe("hillclimb");
+    expect(track.closed).toBe(false);
+    expect(track.sectors).toHaveLength(2);
   });
 
   it("rejects a non-contract interpolation", () => {
