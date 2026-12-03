@@ -50,3 +50,37 @@ export function isSvg(bytes) {
 export function isKtx2(bytes) {
   return hasKtx2Identifier(bytes);
 }
+
+export function isWoff(bytes) {
+  return (
+    bytes.byteLength >= 4 &&
+    String.fromCharCode(...bytes.slice(0, 4)) === "wOFF"
+  );
+}
+
+export function isWoff2(bytes) {
+  return (
+    bytes.byteLength >= 4 &&
+    String.fromCharCode(...bytes.slice(0, 4)) === "wOF2"
+  );
+}
+
+export function isTtf(bytes) {
+  if (bytes.byteLength < 4) {
+    return false;
+  }
+  return (
+    (bytes[0] === 0x00 &&
+      bytes[1] === 0x01 &&
+      bytes[2] === 0x00 &&
+      bytes[3] === 0x00) ||
+    String.fromCharCode(...bytes.slice(0, 4)) === "true"
+  );
+}
+
+export function isOtf(bytes) {
+  return (
+    bytes.byteLength >= 4 &&
+    String.fromCharCode(...bytes.slice(0, 4)) === "OTTO"
+  );
+}

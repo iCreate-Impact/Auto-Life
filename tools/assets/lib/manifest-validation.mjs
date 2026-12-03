@@ -3,6 +3,7 @@ import {
   DEFAULT_BASE_URL,
   MANIFEST_KINDS,
   MANIFEST_SCHEMA_VERSION,
+  ZONE_KINDS,
 } from "./manifest-constants.mjs";
 import { isSafeAssetUrl, isSafeBaseUrl } from "./paths.mjs";
 import {
@@ -20,14 +21,7 @@ const ASSET_FIELDS = new Set([
   "sha256",
   "meta",
 ]);
-const ZONE_FIELDS = new Set([
-  "id",
-  "kind",
-  "trackId",
-  "boundsM",
-  "assetKeys",
-  "dependencies",
-]);
+const ZONE_FIELDS = new Set(["id", "kind", "boundsM", "assetKeys"]);
 const MANIFEST_FIELDS = new Set([
   "schemaVersion",
   "id",
@@ -69,9 +63,9 @@ function validateAsset(asset, index, seenKeys, seenUrls, errors, warnings) {
     }
   }
 
-  if (!isNonEmptyStringValue(asset.key) || !/^[a-z0-9][a-z0-9._-]*$/.test(asset.key)) {
+  if (!isNonEmptyStringValue(asset.key) || !/^[a-z0-9-]+$/.test(asset.key)) {
     errors.push(
-      `${path}.key must use lowercase letters, digits, dots, underscores, or hyphens.`,
+      `${path}.key must use lowercase letters, digits, or hyphens.`,
     );
   } else if (seenKeys.has(asset.key)) {
     errors.push(`${path}.key is duplicated: ${asset.key}`);
@@ -107,12 +101,16 @@ function validateAsset(asset, index, seenKeys, seenUrls, errors, warnings) {
   ) {
     errors.push(`${path}.sha256 must be 64 lowercase hex characters.`);
   }
-  if (!isPlainObject(asset.meta)) {
-    errors.push(`${path}.meta must be an object.`);
-  } else if (MANIFEST_KINDS.includes(asset.kind)) {
-    const metaResult = validateAssetMeta(asset, path);
-    errors.push(...metaResult.errors);
-    warnings.push(...metaResult.warnings);
+  if (asset.meta !== undefined) {
+    if (!isPlainObject(asset.meta)) {
+      errors.push(`${path}.meta must be an object.`);
+    } else {
+      const metaResult = validateAssetMeta(asset, path);
+      errors.push(...metaResult.errors);
+      warnings.push(...metaResult.warnings);
+    }
+  } else if (asset.kind === "model" || asset.kind === "audio") {
+    warnings.push(`${path}.meta is missing; runtime metadata is required.`);
   }
 
   return asset.key;
@@ -132,22 +130,19 @@ function validateZones(zones, assetKeys, errors, warnings) {
         warnings.push(`${path} has an unknown field: ${field}`);
       }
     }
-    if (!isNonEmptyStringValue(zone.id)) {
-      errors.push(`${path}.id must be a non-empty string.`);
+    if (!isNonEmptyStringValue(zone.id) || !/^[a-z0-9-]+$/.test(zone.id)) {
+      errors.push(`${path}.id must use lowercase letters, digits, or hyphens.`);
     } else if (zoneIds.has(zone.id)) {
       errors.push(`${path}.id is duplicated: ${zone.id}`);
     } else {
       zoneIds.add(zone.id);
     }
-    if (!isNonEmptyStringValue(zone.kind)) {
-      errors.push(`${path}.kind must be a non-empty string.`);
+    if (!ZONE_KINDS.includes(zone.kind)) {
+      errors.push(`${path}.kind must be one of ${ZONE_KINDS.join(", ")}.`);
     }
-    if (zone.trackId !== null && !isNonEmptyStringValue(zone.trackId)) {
-      errors.push(`${path}.trackId must be a string or null.`);
-    }
-    if (!validateBoundsM(zone.boundsM)) {
+    if (zone.boundsM !== undefined && !validateBoundsM(zone.boundsM)) {
       errors.push(
-        `${path}.boundsM must be a [minX,minY,minZ,maxX,maxY,maxZ] array or a min/max object.`,
+        `${path}.boundsM must be {min:[x,y,z],max:[x,y,z]} with min < max.`,
       );
     }
     if (!Array.isArray(zone.assetKeys)) {
@@ -170,27 +165,6 @@ function validateZones(zones, assetKeys, errors, warnings) {
         }
       }
     }
-    if (!Array.isArray(zone.dependencies)) {
-      errors.push(`${path}.dependencies must be an array.`);
-    } else if (
-      !zone.dependencies.every((entry) => isNonEmptyStringValue(entry))
-    ) {
-      errors.push(`${path}.dependencies must contain strings.`);
-    }
-  }
-
-  for (let index = 0; index < zones.length; index += 1) {
-    const zone = zones[index];
-    if (!isPlainObject(zone) || !Array.isArray(zone.dependencies)) {
-      continue;
-    }
-    for (const dependency of zone.dependencies) {
-      if (!assetKeys.has(dependency) && !zoneIds.has(dependency)) {
-        warnings.push(
-          `zones[${index}].dependencies references unknown key: ${dependency}`,
-        );
-      }
-    }
   }
 }
 
@@ -210,20 +184,23 @@ export function validateManifest(manifest, { allowEmpty = true } = {}) {
       warnings.push(`manifest has an unknown field: ${field}`);
     }
   }
+  if (manifest.generatedAt !== undefined) {
+    errors.push("generatedAt must be removed; buildId is derived from asset hashes.");
+  }
   if (manifest.schemaVersion !== MANIFEST_SCHEMA_VERSION) {
     errors.push(`schemaVersion must be ${MANIFEST_SCHEMA_VERSION}.`);
   }
   if (
     !isNonEmptyStringValue(manifest.id) ||
-    !/^[a-z0-9][a-z0-9._-]*$/.test(manifest.id)
+    !/^[a-z0-9-]+$/.test(manifest.id)
   ) {
-    errors.push("id must be a lowercase manifest identifier.");
+    errors.push("id must use lowercase letters, digits, or hyphens.");
   }
   if (
     typeof manifest.buildId !== "string" ||
-    !/^sha256:[0-9a-f]{64}$/.test(manifest.buildId)
+    !/^[0-9a-f]{16}$/.test(manifest.buildId)
   ) {
-    errors.push("buildId must be sha256:<64 lowercase hex characters>.");
+    errors.push("buildId must be 16 lowercase hex characters.");
   }
   if (!isSafeBaseUrl(manifest.baseUrl)) {
     errors.push(
@@ -267,8 +244,6 @@ export function validateManifest(manifest, { allowEmpty = true } = {}) {
       (asset) =>
         isPlainObject(asset) &&
         typeof asset.key === "string" &&
-        typeof asset.url === "string" &&
-        Number.isInteger(asset.bytes) &&
         typeof asset.sha256 === "string",
     )
   ) {

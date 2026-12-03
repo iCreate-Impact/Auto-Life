@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://auto-life.invalid/schemas/asset-manifest.schema.json",
   "title": "Auto-Life asset manifest",
-  "description": "Workstream A's manifest envelope. Content-specific fields live in asset.meta and are documented in docs/content/ASSET_MANIFEST.md.",
+  "description": "Workstream A's phase1-core manifest envelope. Content-specific fields live in asset.meta and are documented in docs/content/ASSET_MANIFEST.md.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "id", "buildId", "baseUrl", "assets", "zones"],
@@ -12,11 +12,11 @@
     },
     "id": {
       "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+      "pattern": "^[a-z0-9-]+$"
     },
     "buildId": {
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$"
+      "pattern": "^[0-9a-f]{16}$"
     },
     "baseUrl": {
       "type": "string",
@@ -39,29 +39,14 @@
     "asset": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "key",
-        "kind",
-        "url",
-        "mimeType",
-        "bytes",
-        "sha256",
-        "meta"
-      ],
+      "required": ["key", "kind", "url", "mimeType", "bytes", "sha256"],
       "properties": {
         "key": {
           "type": "string",
-          "pattern": "^[a-z0-9][a-z0-9._-]*$"
+          "pattern": "^[a-z0-9-]+$"
         },
         "kind": {
-          "enum": [
-            "car-model",
-            "track-model",
-            "texture",
-            "audio",
-            "environment",
-            "ui"
-          ]
+          "enum": ["model", "texture", "audio", "data", "font", "environment"]
         },
         "url": {
           "type": "string",
@@ -88,61 +73,35 @@
     "zone": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "id",
-        "kind",
-        "trackId",
-        "boundsM",
-        "assetKeys",
-        "dependencies"
-      ],
+      "required": ["id", "kind", "assetKeys"],
       "properties": {
         "id": {
           "type": "string",
-          "minLength": 1
+          "pattern": "^[a-z0-9-]+$"
         },
         "kind": {
-          "type": "string",
-          "minLength": 1
-        },
-        "trackId": {
-          "type": ["string", "null"]
+          "enum": ["track", "car", "ui", "audio"]
         },
         "boundsM": {
-          "oneOf": [
-            {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["min", "max"],
+          "properties": {
+            "min": {
               "type": "array",
-              "minItems": 6,
-              "maxItems": 6,
+              "minItems": 3,
+              "maxItems": 3,
               "items": { "type": "number" }
             },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["min", "max"],
-              "properties": {
-                "min": {
-                  "type": "array",
-                  "minItems": 3,
-                  "maxItems": 3,
-                  "items": { "type": "number" }
-                },
-                "max": {
-                  "type": "array",
-                  "minItems": 3,
-                  "maxItems": 3,
-                  "items": { "type": "number" }
-                }
-              }
+            "max": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": { "type": "number" }
             }
-          ]
+          }
         },
         "assetKeys": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": { "type": "string", "minLength": 1 }
-        },
-        "dependencies": {
           "type": "array",
           "uniqueItems": true,
           "items": { "type": "string", "minLength": 1 }

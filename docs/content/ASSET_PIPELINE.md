@@ -2,7 +2,7 @@
 
 C1 implements the build, manifest, validation, and KTX2 proof. It does not yet
 create car, track, audio, or UI assets. C2 adds the Kestrel GLB; C7 adds
-track-specific art only after A's track schema and placeholder track exist.
+track-specific art only after A's placeholder track and visual handoff exist.
 
 ## Prerequisites
 
@@ -90,9 +90,10 @@ node tools/assets/scripts/build-assets.mjs --only manifest
 
 ## Pipeline stages
 
-1. **Author** the source in Blender. Cars use real wheel hardpoints from the car
-   JSON; wheel nodes are named exactly `frontLeft`, `frontRight`, `rearLeft`,
-   `rearRight`. Tracks are modular until A's track schema lands.
+1. **Author** the source in Blender. Cars use A's `carDimensions.ts` hardpoints;
+   wheel nodes are named exactly `frontLeft`, `frontRight`, `rearLeft`,
+   `rearRight`. A's track schema v1 is published; track-specific art still waits
+   for a placeholder track.
 2. **Export GLB** with embedded textures, no Draco, and no external URIs.
    Material names are stable (`paint`, `livery`, `trim`, `glass`, `wheel`,
    `rim` for cars).
@@ -105,11 +106,12 @@ node tools/assets/scripts/build-assets.mjs --only manifest
 5. **Register** the output in `tools/assets/config/asset-registry.json` with
    `key`, `kind`, `path`, `mimeType`, and `meta`.
 6. **Build the manifest** with `assets:manifest`. It recomputes bytes and
-   SHA-256 from disk, rejects unregistered files, computes `buildId` from the
-   sorted asset hashes, and writes `apps/web/public/assets/manifest.json`.
+   SHA-256 from disk, rejects unregistered files, computes `buildId` with
+   FNV-1a 64-bit over sorted `(key, sha256)` tuples, and writes
+   `apps/web/public/assets/manifest.json`.
 7. **Validate** with `assets:validate`: manifest grammar, budgets, file sizes,
-   hashes, GLB extensions/nodes/materials, KTX2 headers, audio/UI signatures,
-   and orphan files.
+   hashes, GLB extensions/nodes/materials, KTX2 headers, audio/font/JSON
+   signatures, and orphan files.
 8. **Preview** (C2/C7): render deterministic Blender previews to
    `docs/content/previews/`; previews are not shipped in the first-load budget.
 
@@ -118,17 +120,18 @@ node tools/assets/scripts/build-assets.mjs --only manifest
 - Car LODs: `cars/<car-id>/<car-id>.lod0.glb`, `.lod1.glb`, `.lod2.glb`.
 - Car textures: `cars/<car-id>/textures/<name>.<channel>.ktx2`.
 - Track props: `tracks/shared/props/<name>.lod0.glb`; track-specific art waits
-  for A's track IDs and schema.
+  for A's placeholder track and visual handoff. A's track schema v1 is published.
 - Surfaces: `surfaces/<material>/<name>.<channel>.ktx2`.
 - Environment presets: `environment/<preset-id>.json` (data only until A's
-  schema is confirmed).
+  sky contract is confirmed; A's `environment` kind already exists).
 - Audio: `audio/engine/<engine-id>/<rpm-layer>.ogg`,
   `audio/sfx/<category>/<name>.ogg`, `audio/ui/<name>.ogg`.
-- UI: `ui/<area>/<name>.svg` or raster `.png`/`.webp`.
+- UI code/CSS is not a manifest asset. Runtime fonts use `font`; JSON config
+  uses `data` under `ui/<area>/`.
 
-Keys are lowercase, start with a letter or digit, and use only `a-z0-9._-`.
-Manifest URLs are relative to `baseUrl` and never start with `/`, contain `..`,
-or use backslashes.
+Keys are lowercase and use only `a-z0-9-`; no dots or underscores. Manifest
+URLs are relative to `baseUrl` and never start with `/`, contain `..`, or use
+backslashes.
 
 ## Texture and LOD rules
 
@@ -158,7 +161,7 @@ first-load totals are completed in C7.
 | Engine loop | 160 kB each |
 | SFX | 500 kB each |
 | UI audio | 100 kB each |
-| UI graphics total | 1 MB |
+| UI font/data total | 1 MB |
 | Manifest | 150 kB |
 
 The current budgets are intentionally stricter than the AGENTS ceiling so a

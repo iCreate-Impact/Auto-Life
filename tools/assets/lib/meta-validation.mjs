@@ -1,5 +1,27 @@
 const WHEEL_IDS = ["frontLeft", "frontRight", "rearLeft", "rearRight"];
 
+/**
+ * A's accepted meta fields from packages/shared/src/assetManifest.ts. B keeps
+ * content-specific metadata inside this set; unknown fields are warned about
+ * because A's validator drops them and they would not reach the runtime.
+ */
+const KNOWN_META_FIELDS = new Set([
+  "lod",
+  "group",
+  "triangles",
+  "drawCalls",
+  "boundsM",
+  "paintMaterial",
+  "liveryMaterial",
+  "wheelNodes",
+  "loopStartSeconds",
+  "loopEndSeconds",
+  "rpmMin",
+  "rpmMax",
+  "channels",
+  "sampleRateHz",
+]);
+
 function isPlainObject(value) {
   return (
     typeof value === "object" &&
@@ -13,24 +35,11 @@ function isFiniteNumber(value) {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-function isPositiveInteger(value) {
-  return Number.isInteger(value) && value > 0;
-}
-
 function isNonEmptyString(value) {
   return typeof value === "string" && value.trim().length > 0;
 }
 
 function isBoundsM(value) {
-  if (Array.isArray(value)) {
-    return (
-      value.length === 6 &&
-      value.every((entry) => isFiniteNumber(entry)) &&
-      value[0] <= value[3] &&
-      value[1] <= value[4] &&
-      value[2] <= value[5]
-    );
-  }
   return (
     isPlainObject(value) &&
     Array.isArray(value.min) &&
@@ -39,9 +48,9 @@ function isBoundsM(value) {
     value.max.length === 3 &&
     value.min.every((entry) => isFiniteNumber(entry)) &&
     value.max.every((entry) => isFiniteNumber(entry)) &&
-    value.min[0] <= value.max[0] &&
-    value.min[1] <= value.max[1] &&
-    value.min[2] <= value.max[2]
+    value.min[0] < value.max[0] &&
+    value.min[1] < value.max[1] &&
+    value.min[2] < value.max[2]
   );
 }
 
@@ -51,183 +60,165 @@ function requireString(meta, field, path, errors) {
   }
 }
 
-function requirePositiveInteger(meta, field, path, errors) {
-  if (!isPositiveInteger(meta[field])) {
-    errors.push(`${path}.${field} must be a positive integer.`);
+function requireNonNegativeInteger(meta, field, path, errors) {
+  if (!Number.isInteger(meta[field]) || meta[field] < 0) {
+    errors.push(`${path}.${field} must be a non-negative integer.`);
   }
 }
 
-function validateCarMeta(meta, path, errors, warnings) {
-  requireString(meta, "carId", path, errors);
-  requireString(meta, "group", path, errors);
-  requireString(meta, "paintMaterial", path, errors);
-  requireString(meta, "liveryMaterial", path, errors);
-  if (
-    isNonEmptyString(meta.group) &&
-    !/^car\.[a-z0-9-]+$/.test(meta.group)
-  ) {
-    errors.push(`${path}.group must look like car.<car-id>.`);
-  }
-  if (!Number.isInteger(meta.lod) || meta.lod < 0 || meta.lod > 2) {
-    errors.push(`${path}.lod must be 0, 1, or 2.`);
-  }
-  requirePositiveInteger(meta, "triangles", path, errors);
-  requirePositiveInteger(meta, "drawCalls", path, errors);
-  if (!isBoundsM(meta.boundsM)) {
-    errors.push(`${path}.boundsM must be min/max extents in metres.`);
+function validateCommonMeta(meta, path, errors, warnings) {
+  for (const field of Object.keys(meta)) {
+    if (!KNOWN_META_FIELDS.has(field)) {
+      warnings.push(`${path}.${field} is not in A's accepted meta fields.`);
+    }
   }
 
-  if (!isPlainObject(meta.wheelNodes)) {
-    errors.push(`${path}.wheelNodes must be an object.`);
-    return;
+  if (meta.lod !== undefined) {
+    if (!Number.isInteger(meta.lod) || meta.lod < 0 || meta.lod > 20) {
+      errors.push(`${path}.lod must be an integer from 0 to 20.`);
+    }
   }
-  for (const wheelId of WHEEL_IDS) {
-    if (!isNonEmptyString(meta.wheelNodes[wheelId])) {
+  if (meta.group !== undefined && !isNonEmptyString(meta.group)) {
+    errors.push(`${path}.group must be a non-empty string.`);
+  }
+  for (const field of ["triangles", "drawCalls"]) {
+    if (meta[field] !== undefined) {
+      requireNonNegativeInteger(meta, field, path, errors);
+    }
+  }
+  if (meta.boundsM !== undefined && !isBoundsM(meta.boundsM)) {
+    errors.push(
+      `${path}.boundsM must be {min:[x,y,z],max:[x,y,z]} with min < max.`,
+    );
+  }
+  for (const field of ["paintMaterial", "liveryMaterial"]) {
+    if (meta[field] !== undefined && !isNonEmptyString(meta[field])) {
+      errors.push(`${path}.${field} must be a non-empty string.`);
+    }
+  }
+
+  if (meta.wheelNodes !== undefined) {
+    if (!isPlainObject(meta.wheelNodes)) {
+      errors.push(`${path}.wheelNodes must be an object.`);
+    } else {
+      const keys = Object.keys(meta.wheelNodes);
+      if (
+        keys.length !== WHEEL_IDS.length ||
+        WHEEL_IDS.some((wheelId) => !keys.includes(wheelId)) ||
+        keys.some((key) => !WHEEL_IDS.includes(key))
+      ) {
+        errors.push(
+          `${path}.wheelNodes must contain exactly ${WHEEL_IDS.join(", ")}.`,
+        );
+      }
+      for (const wheelId of WHEEL_IDS) {
+        if (!isNonEmptyString(meta.wheelNodes[wheelId])) {
+          errors.push(
+            `${path}.wheelNodes.${wheelId} must name the GLB wheel node.`,
+          );
+        }
+      }
+    }
+  }
+
+  const hasLoopStart = meta.loopStartSeconds !== undefined;
+  const hasLoopEnd = meta.loopEndSeconds !== undefined;
+  if (hasLoopStart || hasLoopEnd) {
+    const start = meta.loopStartSeconds;
+    const end = meta.loopEndSeconds;
+    if (
+      !isFiniteNumber(start) ||
+      !isFiniteNumber(end) ||
+      start < 0 ||
+      end <= start
+    ) {
       errors.push(
-        `${path}.wheelNodes.${wheelId} must name the GLB wheel node.`,
+        `${path} needs 0 <= loopStartSeconds < loopEndSeconds when either loop field is present.`,
       );
     }
   }
-  for (const key of Object.keys(meta.wheelNodes)) {
-    if (!WHEEL_IDS.includes(key)) {
-      warnings.push(`${path}.wheelNodes has an unknown wheel id: ${key}`);
+
+  const hasRpmMin = meta.rpmMin !== undefined;
+  const hasRpmMax = meta.rpmMax !== undefined;
+  if (hasRpmMin || hasRpmMax) {
+    if (
+      !isFiniteNumber(meta.rpmMin) ||
+      !isFiniteNumber(meta.rpmMax) ||
+      meta.rpmMin < 0 ||
+      meta.rpmMax <= meta.rpmMin
+    ) {
+      errors.push(
+        `${path} needs 0 <= rpmMin < rpmMax when either RPM field is present.`,
+      );
+    }
+  }
+
+  if (meta.channels !== undefined) {
+    if (!Number.isInteger(meta.channels) || meta.channels < 1 || meta.channels > 8) {
+      errors.push(`${path}.channels must be an integer from 1 to 8.`);
+    }
+  }
+  if (meta.sampleRateHz !== undefined) {
+    if (
+      !Number.isInteger(meta.sampleRateHz) ||
+      meta.sampleRateHz < 8000 ||
+      meta.sampleRateHz > 192000
+    ) {
+      errors.push(
+        `${path}.sampleRateHz must be an integer from 8000 to 192000.`,
+      );
     }
   }
 }
 
-function validateTrackMeta(meta, path, errors, warnings) {
-  requireString(meta, "category", path, errors);
-  requireString(meta, "group", path, errors);
-  if (typeof meta.shared !== "boolean") {
-    errors.push(`${path}.shared must be a boolean.`);
-  }
+function isCarModelMeta(meta) {
+  return (
+    meta.wheelNodes !== undefined ||
+    meta.paintMaterial !== undefined ||
+    meta.liveryMaterial !== undefined ||
+    (typeof meta.group === "string" && meta.group.startsWith("car."))
+  );
+}
+
+function validateModelMeta(meta, path, errors) {
   if (!Number.isInteger(meta.lod) || meta.lod < 0 || meta.lod > 2) {
-    errors.push(`${path}.lod must be 0, 1, or 2.`);
+    errors.push(`${path}.lod must be 0, 1, or 2 for a runtime model.`);
   }
-  requirePositiveInteger(meta, "triangles", path, errors);
-  requirePositiveInteger(meta, "drawCalls", path, errors);
+  requireString(meta, "group", path, errors);
+  requireNonNegativeInteger(meta, "triangles", path, errors);
+  requireNonNegativeInteger(meta, "drawCalls", path, errors);
   if (!isBoundsM(meta.boundsM)) {
     errors.push(`${path}.boundsM must be min/max extents in metres.`);
   }
-  if (meta.shared === false) {
-    requireString(meta, "trackId", path, errors);
-  } else if (meta.trackId !== undefined) {
-    requireString(meta, "trackId", path, errors);
-  }
-  if (
-    isNonEmptyString(meta.category) &&
-    !["prop", "structure", "barrier", "surface"].includes(meta.category)
-  ) {
-    warnings.push(
-      `${path}.category is not one of prop, structure, barrier, surface.`,
-    );
+
+  if (isCarModelMeta(meta)) {
+    requireString(meta, "paintMaterial", path, errors);
+    requireString(meta, "liveryMaterial", path, errors);
+    if (!isPlainObject(meta.wheelNodes)) {
+      errors.push(`${path}.wheelNodes is required for a car model.`);
+    }
   }
 }
 
 function validateTextureMeta(meta, path, errors, warnings) {
-  requireString(meta, "material", path, errors);
-  if (!["albedo", "normal", "orm", "emissive", "mask"].includes(meta.channel)) {
-    errors.push(
-      `${path}.channel must be albedo, normal, orm, emissive, or mask.`,
-    );
-  }
-  if (!["srgb", "linear"].includes(meta.colorSpace)) {
-    errors.push(`${path}.colorSpace must be srgb or linear.`);
-  }
-  requirePositiveInteger(meta, "width", path, errors);
-  requirePositiveInteger(meta, "height", path, errors);
-  if (
-    meta.mipLevels !== undefined &&
-    (!Number.isInteger(meta.mipLevels) || meta.mipLevels < 1)
-  ) {
-    errors.push(`${path}.mipLevels must be a positive integer.`);
-  }
-  if (meta.metersPerUv !== undefined && !(isFiniteNumber(meta.metersPerUv) && meta.metersPerUv > 0)) {
-    errors.push(`${path}.metersPerUv must be a positive number.`);
-  }
-  if (
-    isPositiveInteger(meta.width) &&
-    isPositiveInteger(meta.height) &&
-    (meta.width > 2048 || meta.height > 2048)
-  ) {
-    warnings.push(`${path} is larger than 2048 px.`);
+  if (meta.group === undefined) {
+    warnings.push(`${path}.group is missing; texture budget grouping is skipped.`);
   }
 }
 
-function validateAudioMeta(meta, path, errors, warnings) {
-  requireString(meta, "category", path, errors);
-  if (typeof meta.loop !== "boolean") {
-    errors.push(`${path}.loop must be a boolean.`);
+function validateAudioMeta(meta, path, errors) {
+  if (!Number.isInteger(meta.channels)) {
+    errors.push(`${path}.channels is required (1 to 8).`);
   }
-  if (![1, 2].includes(meta.channels)) {
-    errors.push(`${path}.channels must be 1 or 2.`);
-  }
-  if (!Number.isInteger(meta.sampleRateHz) || meta.sampleRateHz < 8000) {
-    errors.push(`${path}.sampleRateHz must be an integer >= 8000.`);
-  }
-  if (!(isFiniteNumber(meta.durationSeconds) && meta.durationSeconds > 0)) {
-    errors.push(`${path}.durationSeconds must be positive.`);
-  }
-  if (meta.loop === true) {
-    if (
-      !isFiniteNumber(meta.loopStartSeconds) ||
-      !isFiniteNumber(meta.loopEndSeconds) ||
-      meta.loopStartSeconds < 0 ||
-      meta.loopEndSeconds <= meta.loopStartSeconds
-    ) {
-      errors.push(
-        `${path} loop assets need 0 <= loopStartSeconds < loopEndSeconds.`,
-      );
-    } else if (
-      isFiniteNumber(meta.durationSeconds) &&
-      meta.loopEndSeconds > meta.durationSeconds
-    ) {
-      errors.push(`${path}.loopEndSeconds exceeds durationSeconds.`);
-    }
-  } else if (
-    meta.loopStartSeconds !== undefined ||
-    meta.loopEndSeconds !== undefined
-  ) {
-    warnings.push(`${path} is not looping but has loop points.`);
-  }
-}
-
-function validateEnvironmentMeta(meta, path, errors, warnings) {
-  if (
-    !Array.isArray(meta.presetIds) ||
-    meta.presetIds.length === 0 ||
-    !meta.presetIds.every((entry) => isNonEmptyString(entry))
-  ) {
-    errors.push(`${path}.presetIds must be a non-empty string array.`);
-  }
-  if (!Number.isInteger(meta.schemaVersion) || meta.schemaVersion < 1) {
-    errors.push(`${path}.schemaVersion must be an integer >= 1.`);
-  }
-  if (meta.presetIds !== undefined) {
-    warnings.push(
-      `${path} environment presets are data-only until Workstream A's schema lands.`,
-    );
-  }
-}
-
-function validateUiMeta(meta, path, errors) {
-  if (!["svg", "png", "webp", "ktx2"].includes(meta.format)) {
-    errors.push(`${path}.format must be svg, png, webp, or ktx2.`);
-  }
-  for (const field of ["width", "height"]) {
-    if (meta[field] !== undefined && !isPositiveInteger(meta[field])) {
-      errors.push(`${path}.${field} must be a positive integer.`);
-    }
+  if (!Number.isInteger(meta.sampleRateHz)) {
+    errors.push(`${path}.sampleRateHz is required (8000 to 192000).`);
   }
 }
 
 const VALIDATORS = {
-  "car-model": validateCarMeta,
-  "track-model": validateTrackMeta,
+  model: validateModelMeta,
   texture: validateTextureMeta,
   audio: validateAudioMeta,
-  environment: validateEnvironmentMeta,
-  ui: validateUiMeta,
 };
 
 /**
@@ -246,6 +237,7 @@ export function validateAssetMeta(asset, path) {
     errors.push(`${path}.meta must be an object.`);
     return { errors, warnings };
   }
+  validateCommonMeta(asset.meta, `${path}.meta`, errors, warnings);
   const validator = VALIDATORS[asset.kind];
   if (validator) {
     validator(asset.meta, `${path}.meta`, errors, warnings);

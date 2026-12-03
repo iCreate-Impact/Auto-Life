@@ -1,8 +1,9 @@
 # Asset manifest v1
 
-The envelope is Workstream A's. B fills `assets[]`, `zones[]`, and the
-content-specific fields inside each asset's `meta`. The JSON Schema is
-`tools/assets/schema/asset-manifest.schema.json`.
+B uses Workstream A's phase1-core envelope from
+`packages/shared/src/assetManifest.ts`. The checked-in JSON Schema is
+`tools/assets/schema/asset-manifest.schema.json`; the source of truth is A's
+validator.
 
 ## Envelope
 
@@ -10,7 +11,7 @@ content-specific fields inside each asset's `meta`. The JSON Schema is
 {
   "schemaVersion": 1,
   "id": "phase1-content",
-  "buildId": "sha256:<64 lowercase hex characters>",
+  "buildId": "cbf29ce484222325",
   "baseUrl": "/assets/",
   "assets": [],
   "zones": []
@@ -20,27 +21,31 @@ content-specific fields inside each asset's `meta`. The JSON Schema is
 | Field | Rules |
 | --- | --- |
 | `schemaVersion` | `1`; bump only for a breaking envelope change |
-| `id` | Stable manifest identifier; lowercase, digits, `.`, `_`, `-` |
-| `buildId` | `sha256:` plus a hash of the sorted asset tuples `(key, url, bytes, sha256)`; no timestamp |
-| `baseUrl` | Absolute site path ending in `/`; currently `/assets/` |
-| `assets` | Array of asset entries; may be empty during bootstrap |
-| `zones` | Array of load groups; empty until track art exists |
+| `id` | Lowercase letters, digits, and hyphens only |
+| `buildId` | 16 lowercase hex chars; FNV-1a 64-bit identity, not an integrity signature |
+| `baseUrl` | Site path ending in `/`; currently `/assets/` |
+| `assets` | Asset entries; may be empty during bootstrap |
+| `zones` | Load groups; empty until runtime zones exist |
 
 There is deliberately no `generatedAt`. Identical bytes must produce an
-identical manifest, including `buildId`.
+identical manifest.
+
+`buildId` is computed by:
+`computeAssetManifestBuildId(assets)` in A's shared package. It sorts by `key`,
+joins `key + NUL + sha256` with newlines, and applies FNV-1a 64-bit. B's
+`computeBuildId()` matches it; the empty manifest id is `cbf29ce484222325`.
 
 ## Asset entry
 
 ```json
 {
-  "key": "car.kestrel-240.lod0",
-  "kind": "car-model",
+  "key": "kestrel-240-lod0",
+  "kind": "model",
   "url": "cars/kestrel-240/kestrel-240.lod0.glb",
   "mimeType": "model/gltf-binary",
   "bytes": 2345678,
   "sha256": "<64 lowercase hex characters>",
   "meta": {
-    "carId": "kestrel-240",
     "group": "car.kestrel-240",
     "lod": 0,
     "wheelNodes": {
@@ -60,105 +65,109 @@ identical manifest, including `buildId`.
 
 | Field | Rules |
 | --- | --- |
-| `key` | Unique; lowercase; starts with letter/digit; `a-z0-9._-` |
-| `kind` | `car-model`, `track-model`, `texture`, `audio`, `environment`, `ui` |
-| `url` | Relative to `baseUrl`; forward slashes; no leading `/`, no `..`, no `\`, no query/hash |
-| `mimeType` | Valid media type; cars/tracks `model/gltf-binary`; texture `image/ktx2`; audio `audio/ogg; codecs=opus` |
+| `key` | Unique; lowercase letters, digits, and hyphens only |
+| `kind` | `model`, `texture`, `audio`, `data`, `font`, or `environment` |
+| `url` | Relative to `baseUrl`; forward slashes; no leading `/`, `..`, `\`, query, or hash |
+| `mimeType` | Valid media type; models `model/gltf-binary`; textures `image/ktx2`; audio `audio/ogg` |
 | `bytes` | Actual file size on disk; recomputed by the build |
 | `sha256` | Actual file hash; recomputed by the build |
-| `meta` | Content metadata below; additive within schema v1 |
+| `meta` | Optional in A's envelope; B always writes it for runtime assets |
 
 The loader joins `baseUrl` and `url` directly. It must not receive absolute
-URLs, Windows paths, or encoded traversal. B's validator rejects all three.
+URLs, Windows paths, or encoded traversal.
+
+## Kind mapping
+
+A's merged schema has one `model` kind, not separate car/track kinds. B keeps
+the distinction in `meta.group` and in the asset key/URL:
+
+| B content | `kind` | `meta.group` | Runtime classification |
+| --- | --- | --- | --- |
+| Car GLB | `model` | `car.<car-id>` | `meta.wheelNodes` and paint/livery |
+| Track GLB/prop | `model` | `track.<track-id>` (`.prop` for props) | no wheel/paint fields |
+| KTX2 texture | `texture` | `car.<id>`, `track.<id>`, or `ui.<name>` | group prefix |
+| Ogg Opus | `audio` | `audio.engine`, `audio.ui`, or `audio.sfx` | group prefix |
+| Font | `font` | `ui.<name>` | MIME/extension |
+| JSON/data | `data` | `ui.<name>` or track/data group | group prefix |
+| Environment preset | `environment` | `environment.<id>` | pending A schema |
+
+A's accepted `meta` fields are exactly: `lod`, `group`, `triangles`,
+`drawCalls`, `boundsM`, `paintMaterial`, `liveryMaterial`, `wheelNodes`,
+`loopStartSeconds`, `loopEndSeconds`, `rpmMin`, `rpmMax`, `channels`,
+`sampleRateHz`. B does not put width, height, channel, or color-space fields in
+`meta`; B reads those from the KTX2 header. A drops unknown fields, so B's
+validator warns about them.
 
 ## `meta` by kind
 
-### `car-model`
+### `model`
 
-Required: `carId`, `group` (`car.<car-id>`), `lod` (0, 1, or 2),
-`wheelNodes` (all four exact IDs), `paintMaterial`, `liveryMaterial`,
-`triangles`, `drawCalls`, `boundsM`.
+Required: `group`, `lod` (0, 1, or 2), `triangles`, `drawCalls`, `boundsM`.
+Car models also require `wheelNodes`, `paintMaterial`, and `liveryMaterial`.
 
-- `wheelNodes` maps a car JSON wheel id to the GLB node name. B uses the exact
-  ids `frontLeft`, `frontRight`, `rearLeft`, `rearRight`; the validator rejects
-  `FL`/`FR`/`RL`/`RR`.
-- `paintMaterial` and `liveryMaterial` must exist in the GLB. The livery
-  material is a separate UV-mapped material so paint/livery can be swapped
-  without rebuilding geometry.
-- `lod` and `group` live in `meta` because A's envelope keeps only the common
-  fields at the asset level.
-- `boundsM` is the GLB world-space AABB in metres. The validator compares it
-  with the actual GLB.
-- Each LOD is a separate asset entry with the same `group` and a different
-  `lod`.
-
-### `track-model`
-
-Required: `category` (`prop`, `structure`, `barrier`, or `surface`), `group`,
-`shared` (boolean), `lod`, `triangles`, `drawCalls`, `boundsM`. A
-track-specific entry also needs `trackId`; shared props set `shared: true` and
-may omit `trackId`.
-
-C1 does not add track models. C7 adds modular props first and track-specific
-art only after A's schema and placeholder track exist.
+- `wheelNodes` keys are exactly `frontLeft`, `frontRight`, `rearLeft`,
+  `rearRight`. Values are the GLB node names. B uses the same exact string for
+  the key and value; `FL`/`FR`/`RL`/`RR` are rejected.
+- The wheel node origin is the wheel centre. At full droop,
+  `translation = hardpointM - [0, restLengthM, 0]`; see
+  [CAR_SPECS.md](./CAR_SPECS.md).
+- `boundsM` is the GLB world-space AABB and must have `min < max` on every
+  axis. The validator compares it with the actual GLB.
+- Each LOD is a separate asset with the same `group` and a different `lod`.
+- A track model has no wheel/paint fields. Shared props use
+  `group: "track.shared.prop"`; track-specific props use
+  `track.<track-id>.prop`.
 
 ### `texture`
 
-Required: `material`, `channel` (`albedo`, `normal`, `orm`, `emissive`,
-`mask`), `colorSpace` (`srgb` or `linear`), `width`, `height`. Optional:
-`mipLevels`, `metersPerUv`, `group`.
+Required: KTX2 file and a `group` for budget grouping. No dimensions in
+`meta`; B validates `pixelWidth`, `pixelHeight`, and `levelCount` from the KTX2
+header.
 
-- Albedo/emissive use sRGB. Normal/ORM use linear.
-- Car textures are max 512 px; track textures max 2048 px.
-- Texture entries must be KTX2.
-- `meta.group` participates in car/track budget totals.
+- Car textures max 512 px; track textures max 2048 px.
+- Albedo/emissive use sRGB; normal/ORM use linear. Those channel choices live in
+  the build config, not in A's manifest meta.
 
 ### `audio`
 
-Required: `category`, `loop` (boolean), `channels` (1 or 2), `sampleRateHz`
-(integer >= 8000), `durationSeconds`. Looping assets also need
-`0 <= loopStartSeconds < loopEndSeconds <= durationSeconds`.
+Required: `channels` (1-8) and `sampleRateHz` (8000-192000). Optional:
+`loopStartSeconds`, `loopEndSeconds`, `rpmMin`, `rpmMax`. Loop and RPM fields
+must be supplied as a valid pair. C6 uses these fields directly; there is no
+separate audio metadata format.
 
-Categories used by the plan: `engine-loop`, `tire`, `wind`, `kerb`, `gravel`,
-`shift`, `turbo`, `ui`. C6 owns the final list and the AudioWorklet prototype.
-Full duration/codec probing is deferred to C6; C1 validates the Ogg Opus
-signature.
+Categories are encoded in `group`: `audio.engine`, `audio.ui`, or
+`audio.sfx`. C6 owns the final event list and AudioWorklet contract.
 
-### `environment`
+### `font`, `data`, `environment`
 
-Required: `presetIds` (non-empty string array), `schemaVersion` (integer >= 1).
-The JSON must contain matching `presets[].id` or `presetIds`. This is
-provisional until A publishes the sky/time-of-day contract; B will not invent a
-runtime schema.
+- `font`: WOFF, WOFF2, TTF, or OTF. UI fonts use `group: "ui.<name>"`.
+- `data`: JSON/config; JSON is parsed by the validator. UI data uses
+  `group: "ui.<name>"`.
+- `environment`: JSON only until A publishes a sky/time-of-day contract. B
+  does not invent preset fields.
 
-### `ui`
-
-Required: `format` (`svg`, `png`, `webp`, or `ktx2`). Optional width/height.
-UI graphics are rendered from data/components, not baked into a canvas; the
-HUD/menus own their accessibility and layout.
+`ui` is no longer an asset kind. HUD/menu components are code and CSS; any
+runtime font/data asset uses `font`/`data`.
 
 ## Zones
 
-A zone groups assets for a loadable area:
+A zone is A's exact shape:
 
 ```json
 {
-  "id": "zone.solaria-gp.first-load",
+  "id": "solaria-first-load",
   "kind": "track",
-  "trackId": "solaria-gp",
-  "boundsM": [0, 0, 0, 1200, 40, 900],
-  "assetKeys": ["track.solaria-gp.lod0", "surface.asphalt.albedo"],
-  "dependencies": ["zone.common"]
+  "assetKeys": ["solaria-gp-lod0", "asphalt-albedo"],
+  "boundsM": { "min": [0, 0, 0], "max": [1200, 40, 900] }
 }
 ```
 
-- `trackId` is a string or `null` for non-track zones.
-- `boundsM` currently accepts `[minX, minY, minZ, maxX, maxY, maxZ]` or
-  `{ "min": [x,y,z], "max": [x,y,z] }`. This is provisional; A's zone schema
-  wins when it lands.
+- `id` uses lowercase letters, digits, and hyphens.
+- `kind` is `track`, `car`, `ui`, or `audio`.
 - `assetKeys` must reference existing asset keys.
-- `dependencies` may reference asset keys or other zone ids; unknown
-  dependencies produce warnings.
+- `boundsM` is optional and must be `{min:[x,y,z],max:[x,y,z]}` with
+  `min < max`.
+- There is no `trackId` or `dependencies` field in A's schema. B removed both.
 - C1 ships `zones: []`.
 
 ## Build and validation
@@ -170,28 +179,28 @@ writes `apps/web/public/assets/manifest.json`.
 ```text
 pnpm --filter @auto-life/assets assets:manifest
 pnpm --filter @auto-life/assets assets:validate
-node tools/assets/scripts/build-manifest.mjs --check
+pnpm --filter @auto-life/assets assets:manifest -- --check
 ```
 
 `assets:validate` rejects unsafe URLs, duplicate keys/URLs, missing hashes,
 build-id mismatches, missing files, budget overruns, GLBs without meshopt/KTX2,
-wrong wheel node names, missing paint/livery materials, KTX2 dimension
-mismatches, and non-Ogg audio. It warns on empty manifests, unknown `meta`
-fields, provisional environment data, and validator warnings.
+wrong wheel node names, missing paint/livery materials, oversized KTX2, bad
+fonts, and non-Ogg audio. It warns on an empty manifest, missing model/audio
+meta, unknown meta fields, provisional environment data, and glTF Validator
+warnings.
 
 ## Loader contract for Workstream A
 
-1. Fetch `manifest.json`, check `schemaVersion` and `buildId`, then use
+1. Fetch `manifest.json`, validate it with `validateAssetManifest()`, and use
    `${baseUrl}${asset.url}`.
-2. Verify `bytes` and `sha256` before decoding.
+2. `buildId` is an identity, not an integrity signature. If integrity matters,
+   verify `bytes` and `sha256` separately.
 3. Load `EXT_meshopt_compression` and `KHR_texture_basisu` on both backends.
-4. Use `meta.wheelNodes` to find the four wheel nodes. The wheel node
-   translation formula is in [CAR_SPECS.md](./CAR_SPECS.md); A must confirm it
-   against the runtime wheel placement.
-5. Treat `meta` as additive: ignore fields you do not know, but do not ignore a
-   `schemaVersion` bump.
-6. Do not infer paint/livery material names from mesh names; use
-   `meta.paintMaterial` and `meta.liveryMaterial`.
+4. Use `meta.wheelNodes` to find the four wheel nodes. B's GLB node names are
+   exactly the four ids; A should confirm this against the loader (R13).
+5. Treat `meta` as additive, but A's validator currently keeps only its
+   accepted fields. Do not rely on width/height/channel fields.
+6. Use `meta.paintMaterial` and `meta.liveryMaterial`; do not infer names from
+   meshes.
 
-C1 wrote an empty manifest so A can validate the envelope immediately. C2
-replaces it with real Kestrel entries.
+C1 writes an empty manifest so A can validate the envelope before C2.

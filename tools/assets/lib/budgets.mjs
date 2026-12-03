@@ -39,11 +39,15 @@ function checkCarAsset(asset, budgets, errors, warnings) {
       meta.triangles,
       car.maxLod0Triangles,
     );
-    const perModel = meta.carId ? car.perModel?.[meta.carId] : undefined;
+    const carId =
+      typeof meta.group === "string" && meta.group.startsWith("car.")
+        ? meta.group.slice("car.".length)
+        : undefined;
+    const perModel = carId ? car.perModel?.[carId] : undefined;
     if (perModel?.maxLod0Triangles) {
       overCount(
         errors,
-        `${asset.key} triangles for ${meta.carId}`,
+        `${asset.key} triangles for ${carId}`,
         meta.triangles,
         perModel.maxLod0Triangles,
       );
@@ -86,17 +90,6 @@ function checkCarAsset(asset, budgets, errors, warnings) {
 }
 
 function checkTextureAsset(asset, budgets, errors) {
-  const meta = asset.meta ?? {};
-  const isCarTexture =
-    typeof meta.group === "string" && meta.group.startsWith("car.");
-  const maxWidth = isCarTexture
-    ? budgets.car.maxTexturePx
-    : budgets.texture.maxWidth;
-  const maxHeight = isCarTexture
-    ? budgets.car.maxTexturePx
-    : budgets.texture.maxHeight;
-  overCount(errors, `${asset.key} width`, meta.width, maxWidth);
-  overCount(errors, `${asset.key} height`, meta.height, maxHeight);
   overBudget(errors, asset.key, asset.bytes, budgets.texture.maxBytes);
 }
 
@@ -114,24 +107,25 @@ function checkTrackModelAsset(asset, budgets, errors) {
     meta.drawCalls,
     budgets.trackModel.maxDrawCalls,
   );
-  const limit =
-    meta.category === "prop"
-      ? budgets.trackModel.propMaxTriangles
-      : budgets.trackModel.structureMaxTriangles;
+  const group = typeof meta.group === "string" ? meta.group : "";
+  const isProp = /(?:^|\.)prop(?:\.|$)/.test(group);
+  const limit = isProp
+    ? budgets.trackModel.propMaxTriangles
+    : budgets.trackModel.structureMaxTriangles;
   overCount(errors, `${asset.key} triangles`, meta.triangles, limit);
 }
 
 function checkAudioAsset(asset, budgets, errors) {
   const meta = asset.meta ?? {};
-  const category = meta.category;
-  if (category === "engine-loop") {
+  const group = typeof meta.group === "string" ? meta.group : "";
+  if (group.startsWith("audio.engine")) {
     overBudget(
       errors,
       asset.key,
       asset.bytes,
       budgets.audio.maxEngineLoopBytes,
     );
-  } else if (category === "ui") {
+  } else if (group.startsWith("audio.ui")) {
     overBudget(errors, asset.key, asset.bytes, budgets.audio.maxUiBytes);
   } else {
     overBudget(errors, asset.key, asset.bytes, budgets.audio.maxSfxBytes);
@@ -163,44 +157,37 @@ export function checkBudgets(manifest, budgets, { manifestBytes } = {}) {
 
   for (const asset of assets) {
     const meta = asset.meta ?? {};
-    if (asset.kind === "car-model") {
+    const group = typeof meta.group === "string" ? meta.group : "";
+    const isModel = asset.kind === "model";
+    const isCarModel =
+      isModel &&
+      (meta.wheelNodes !== undefined ||
+        meta.paintMaterial !== undefined ||
+        meta.liveryMaterial !== undefined ||
+        group.startsWith("car."));
+
+    if (isCarModel) {
       checkCarAsset(asset, budgets, errors, warnings);
+    } else if (isModel) {
+      checkTrackModelAsset(asset, budgets, errors);
     } else if (asset.kind === "texture") {
       checkTextureAsset(asset, budgets, errors);
-    } else if (asset.kind === "track-model") {
-      checkTrackModelAsset(asset, budgets, errors);
     } else if (asset.kind === "audio") {
       checkAudioAsset(asset, budgets, errors);
       totals.audio += asset.bytes;
-    } else if (asset.kind === "ui") {
+    } else if (
+      asset.kind === "font" ||
+      (asset.kind === "data" && group.startsWith("ui."))
+    ) {
       totals.ui += asset.bytes;
     }
 
-    if (
-      (asset.kind === "car-model" || asset.kind === "texture") &&
-      typeof meta.group === "string"
-    ) {
-      if (meta.group.startsWith("car.")) {
-        totals.car.set(
-          meta.group,
-          (totals.car.get(meta.group) ?? 0) + asset.bytes,
-        );
-      } else if (meta.group.startsWith("track.")) {
-        totals.track.set(
-          meta.group,
-          (totals.track.get(meta.group) ?? 0) + asset.bytes,
-        );
+    if ((isModel || asset.kind === "texture") && group.length > 0) {
+      if (group.startsWith("car.")) {
+        totals.car.set(group, (totals.car.get(group) ?? 0) + asset.bytes);
+      } else if (group.startsWith("track.")) {
+        totals.track.set(group, (totals.track.get(group) ?? 0) + asset.bytes);
       }
-    }
-    if (
-      asset.kind === "track-model" &&
-      typeof meta.group === "string" &&
-      meta.group.startsWith("track.")
-    ) {
-      totals.track.set(
-        meta.group,
-        (totals.track.get(meta.group) ?? 0) + asset.bytes,
-      );
     }
   }
 

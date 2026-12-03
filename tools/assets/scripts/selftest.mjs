@@ -18,14 +18,13 @@ const WHEEL_NODES = {
 function carAsset(overrides = {}) {
   const { meta: metaOverrides, ...rest } = overrides;
   return {
-    key: "car.kestrel-240.lod0",
-    kind: "car-model",
+    key: "car-kestrel-240-lod0",
+    kind: "model",
     url: "cars/kestrel-240/kestrel-240.lod0.glb",
     mimeType: "model/gltf-binary",
     bytes: 1_500_000,
     sha256: "a".repeat(64),
     meta: {
-      carId: "kestrel-240",
       group: "car.kestrel-240",
       lod: 0,
       wheelNodes: WHEEL_NODES,
@@ -81,6 +80,8 @@ async function main() {
       "zones",
     ]);
     assert.equal(first.generatedAt, undefined);
+    assert.match(first.buildId, /^[0-9a-f]{16}$/);
+    assert.equal(first.buildId, "cbf29ce484222325");
   });
 
   test("valid car manifest passes validation", () => {
@@ -89,11 +90,67 @@ async function main() {
     assert.deepEqual(result.errors, []);
   });
 
+  test("track model and audio metadata use A's accepted fields", () => {
+    const track = {
+      key: "track-solaria-lod0",
+      kind: "model",
+      url: "tracks/solaria-gp/solaria-gp.lod0.glb",
+      mimeType: "model/gltf-binary",
+      bytes: 1_000_000,
+      sha256: "d".repeat(64),
+      meta: {
+        group: "track.solaria-gp",
+        lod: 0,
+        triangles: 15000,
+        drawCalls: 4,
+        boundsM: { min: [-100, 0, -100], max: [100, 20, 100] },
+      },
+    };
+    const audio = {
+      key: "audio-ui-click",
+      kind: "audio",
+      url: "audio/ui/click.ogg",
+      mimeType: "audio/ogg",
+      bytes: 2_000,
+      sha256: "e".repeat(64),
+      meta: {
+        group: "audio.ui",
+        channels: 2,
+        sampleRateHz: 48_000,
+        loopStartSeconds: 0,
+        loopEndSeconds: 0.5,
+        rpmMin: 800,
+        rpmMax: 7000,
+      },
+    };
+    const manifest = createManifest({ assets: [track, audio] });
+    assert.deepEqual(validateManifest(manifest).errors, []);
+  });
+
+  test("unknown meta field warns without rejecting the asset", () => {
+    const manifest = createManifest({
+      assets: [carAsset({ meta: { format: "glb" } })],
+    });
+    const result = validateManifest(manifest);
+    assert.deepEqual(result.errors, []);
+    assert.ok(
+      result.warnings.some((warning) =>
+        warning.includes("not in A's accepted meta fields"),
+      ),
+    );
+  });
+
+  test("generatedAt is rejected", () => {
+    const manifest = createManifest();
+    manifest.generatedAt = "2026-12-03";
+    expectError(manifest, "generatedAt");
+  });
+
   test("build id is independent of asset order", () => {
     const a = carAsset();
     const b = {
       ...carAsset(),
-      key: "car.kestrel-240.lod1",
+      key: "car-kestrel-240-lod1",
       url: "cars/kestrel-240/kestrel-240.lod1.glb",
       bytes: 700_000,
       sha256: "b".repeat(64),
@@ -164,12 +221,10 @@ async function main() {
     const manifest = createManifest({ assets: [carAsset()] });
     manifest.zones = [
       {
-        id: "zone.test",
+        id: "zone-test",
         kind: "track",
-        trackId: "solaria-gp",
-        boundsM: [-10, 0, -10, 10, 2, 10],
-        assetKeys: ["missing.asset"],
-        dependencies: [],
+        boundsM: { min: [-10, 0, -10], max: [10, 2, 10] },
+        assetKeys: ["missing-asset"],
       },
     ];
     expectError(manifest, "references missing asset");
@@ -177,7 +232,7 @@ async function main() {
 
   test("tampered build id is rejected", () => {
     const manifest = createManifest({ assets: [carAsset()] });
-    manifest.buildId = `sha256:${"0".repeat(64)}`;
+    manifest.buildId = "0000000000000000";
     expectError(manifest, "buildId does not match");
   });
 

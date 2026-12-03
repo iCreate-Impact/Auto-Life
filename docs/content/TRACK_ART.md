@@ -4,18 +4,40 @@ C1 builds no track art. Workstream A owns the track spline, elevation,
 collision surface, checkpoint/sector data, and the track-data schema. B owns
 the modular visual kit and environment art that reads from A's data.
 
+A's `phase1-core` handoff provides `trackDefinition.ts` and
+`trackValidation.ts`. The remaining gate is a placeholder track and a visual
+handoff, not the schema itself.
+
 ## Gate
 
 Final track-specific art waits until all three exist:
 
-1. A publishes the track-data schema.
-2. A publishes a placeholder track B can load and drive.
-3. A confirms the units, origin, forward axis, and zone contract.
+1. A publishes a placeholder track B can load and drive.
+2. A confirms the visual handoff: track id, mesh/reference frame, and how
+   `sM`-based gates/surfaces map to visual modules.
+3. A confirms the sky/time-of-day contract.
 
-Until then B may build only **modular, track-independent** assets: surfaces,
+Until then B may build **modular, track-independent** assets: surfaces,
 barriers, kerbs, gravel, grass, rocks, trees, signs, light poles, marshal
 posts, grandstand modules, pit-building modules, and sky/time-of-day data.
-This avoids rework when A's spline and widths land.
+
+## Track schema v1
+
+A's schema is the source of truth. Key points for art:
+
+- `kind`: `circuit` or `hillclimb`; `closed` is true for circuits and false for
+  point-to-point stages.
+- Centripetal Catmull-Rom spline, alpha = 0.5, sampled at
+  `spline.sampleSpacingM` by `sampleTrackSpline`.
+- Each control point has `positionM`, `widthM`, and `bankingRad`; width and
+  banking are linear between points.
+- Gates, surfaces, kerbs, walls, and racing-line points use `sM` along the
+  sampled centreline; sectors reference gate ids. `pitLane` uses
+  `entrySM`/`exitSM`.
+- `TrackDefinition` also carries `schemaVersion`, `revision`, `name`,
+  `boundsM`, and optional `pitLane`/`racingLine`.
+- Do not replace this with a renderer-specific spline. B's meshes read the
+  sampled result and A's `sM` zones.
 
 ## Corrected briefs
 
@@ -27,7 +49,7 @@ or ignore it.
 
 | Property | Target |
 | --- | --- |
-| Type | Permanent circuit |
+| Schema kind | `circuit` (`closed: true`) |
 | Length | ~4.6 km (4-5 km range) |
 | Corners | ~15 |
 | Width | 12-15 m |
@@ -43,7 +65,7 @@ not an endurance-length layout.
 
 | Property | Target |
 | --- | --- |
-| Type | Point-to-point mountain stage |
+| Schema kind | `hillclimb` (`closed: false`) |
 | Length | ~3.0 km |
 | Corners | 14-16 |
 | Width | 5.5-7.0 m |
@@ -52,9 +74,9 @@ not an endurance-length layout.
 | Palette | Cold grey rock, dark conifers, moss, weathered guardrail, overcast light |
 | Landmarks | Stone retaining walls, two hairpins, a short tunnel/avalanche gallery, summit marshal post |
 
-Northern Ridge is not an 8.4 km circuit. It is a ~3 km point-to-point hill
-stage; lap logic does not apply until A defines the stage start/finish contract.
-The road is narrow, so barriers, verges, and sight lines must reflect that.
+Northern Ridge is not an 8.4 km circuit. It is a ~3 km point-to-point
+`hillclimb`; A's gate list defines start/finish and split points. The road is
+narrow, so barriers, verges, and sight lines must reflect that.
 
 ## Modular kit
 
@@ -98,8 +120,9 @@ preset IDs and values only after A publishes the contract. Intended set:
 - `solaria.dawn`, `solaria.day`, `solaria.dusk`
 - `northern.overcast`, `northern.clearing`, `northern.dusk`
 
-C1 does not create environment assets. `meta.environment` exists so the
-manifest can carry them later without an envelope change.
+C1 does not create environment assets. A's envelope has an `environment` asset
+kind, so presets can be added later without an envelope change. The preset
+schema is still R5.
 
 ## Budgets and zones
 
@@ -109,13 +132,13 @@ manifest can carry them later without an envelope change.
 - Single track model: <= 1.5 MB.
 - Props: <= 3k triangles and <= 4 draw calls each.
 - Structures: <= 20k triangles.
-- Zones: `zones: []` until A's zone schema is confirmed. B's current zone shape
-  is documented in [ASSET_MANIFEST.md](./ASSET_MANIFEST.md) as provisional.
+- Zones: A's schema is `id`, `kind` (`track|car|ui|audio`), `assetKeys`, and
+  optional `boundsM`. C1 ships `zones: []`; C7 adds track zones.
 
 ## C7 acceptance checklist
 
-- [ ] A's track schema and placeholder track are available.
-- [ ] Units, origin, forward axis, and zone contract are confirmed.
+- [ ] A's placeholder track is available; schema v1 is already published.
+- [ ] A confirms the visual track-id/mesh handoff and sky contract.
 - [ ] Surfaces tile without visible seams at the specified widths.
 - [ ] Modular props snap to A's placement data with no floating/clipping.
 - [ ] Northern Ridge reads as a narrow ~3 km point-to-point stage.

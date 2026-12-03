@@ -19,10 +19,10 @@
     "maxLod0DrawCalls": 12,
     "maxTexturePx": 512,
     "perModel": {
-      "vela-140": { "maxLod0Triangles": 28000 },
+      "pipit-130": { "maxLod0Triangles": 28000 },
       "kestrel-240": { "maxLod0Triangles": 38000 },
-      "borealis-rs": { "maxLod0Triangles": 44000 },
-      "caldera-gt": { "maxLod0Triangles": 52000 }
+      "varek-320": { "maxLod0Triangles": 44000 },
+      "solenne-gt": { "maxLod0Triangles": 52000 }
     }
   },
   "trackModel": {

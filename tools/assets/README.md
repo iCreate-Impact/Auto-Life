@@ -35,10 +35,15 @@ tools/assets/
   contain `..`, backslashes, queries, or fragments.
 - `bytes` and `sha256` are recomputed from disk by `assets:manifest`; never
   hand-edit the generated manifest.
-- `buildId` is derived from sorted asset hashes. There is no `generatedAt`.
+- `buildId` is FNV-1a 64-bit over sorted `(key, sha256)` tuples; 16 lowercase
+  hex characters. There is no `generatedAt`.
+- Asset kinds are A's `model|texture|audio|data|font|environment`; car and
+  track models use `meta.group` (`car.<id>` / `track.<id>`).
 - Cars use exact wheel node names: `frontLeft`, `frontRight`, `rearLeft`,
   `rearRight`.
-- Cars and tracks require meshopt geometry and KTX2 textures.
+- Cars and tracks require meshopt geometry; car paint/livery textures use KTX2.
+- UI components are code/CSS, not manifest assets. Runtime fonts and JSON use
+  `font` and `data`.
 - Do not add dependencies outside this package; ask first.
 
 ## Docs

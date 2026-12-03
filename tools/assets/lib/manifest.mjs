@@ -22,7 +22,9 @@ export function createManifest({
   assets = [],
   zones = [],
 } = {}) {
-  const sortedAssets = [...assets].sort((a, b) => a.key.localeCompare(b.key));
+  const sortedAssets = [...assets].sort((a, b) =>
+    a.key < b.key ? -1 : a.key > b.key ? 1 : 0,
+  );
   const manifest = {
     schemaVersion: MANIFEST_SCHEMA_VERSION,
     id,

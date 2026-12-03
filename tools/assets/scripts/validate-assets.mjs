@@ -5,11 +5,11 @@ import { parseArgs } from "node:util";
 import { isMainModule } from "../lib/cli.mjs";
 import { checkBudgets, loadBudgets } from "../lib/budgets.mjs";
 import {
-  isKtx2,
   isOggOpus,
-  isPng,
-  isSvg,
-  isWebp,
+  isOtf,
+  isTtf,
+  isWoff,
+  isWoff2,
   readFirstBytes,
 } from "../lib/file-signatures.mjs";
 import { sha256File } from "../lib/hash.mjs";
@@ -29,45 +29,26 @@ import {
 } from "../lib/paths.mjs";
 
 const MIME_BY_KIND = {
-  "car-model": ["model/gltf-binary"],
-  "track-model": ["model/gltf-binary"],
+  model: ["model/gltf-binary"],
   texture: ["image/ktx2"],
+  font: ["font/woff", "font/woff2", "font/ttf", "font/otf"],
 };
 
-async function validateTexture(asset, absolutePath) {
+async function validateTexture(asset, absolutePath, budgets) {
   const errors = [];
   const warnings = [];
   const header = parseKtx2Header(new Uint8Array(await readFile(absolutePath)));
-  if (header.pixelWidth !== asset.meta.width) {
-    errors.push(`KTX2 width ${header.pixelWidth} != meta.width ${asset.meta.width}.`);
-  }
-  if (header.pixelHeight !== asset.meta.height) {
+  const group = asset.meta?.group ?? "";
+  const maxPx = group.startsWith("car.")
+    ? budgets.car.maxTexturePx
+    : budgets.texture.maxWidth;
+  if (header.pixelWidth > maxPx || header.pixelHeight > maxPx) {
     errors.push(
-      `KTX2 height ${header.pixelHeight} != meta.height ${asset.meta.height}.`,
+      `KTX2 ${header.pixelWidth}x${header.pixelHeight} exceeds ${maxPx}px.`,
     );
   }
   if (header.levelCount < 1) {
     errors.push("KTX2 has no levels.");
-  }
-  if (
-    asset.meta.mipLevels !== undefined &&
-    header.levelCount !== asset.meta.mipLevels
-  ) {
-    warnings.push(
-      `KTX2 levelCount ${header.levelCount} != meta.mipLevels ${asset.meta.mipLevels}.`,
-    );
-  }
-  if (
-    (asset.meta.channel === "normal" || asset.meta.channel === "orm") &&
-    asset.meta.colorSpace !== "linear"
-  ) {
-    warnings.push(`${asset.meta.channel} texture should use linear color space.`);
-  }
-  if (
-    (asset.meta.channel === "albedo" || asset.meta.channel === "emissive") &&
-    asset.meta.colorSpace !== "srgb"
-  ) {
-    warnings.push(`${asset.meta.channel} texture should use sRGB color space.`);
   }
   return { errors, warnings };
 }
@@ -88,44 +69,49 @@ async function validateAudio(asset, absolutePath) {
   return { errors, warnings };
 }
 
-async function validateEnvironment(asset, absolutePath) {
+async function validateJson(asset, absolutePath, label) {
   const errors = [];
   const warnings = [];
-  const document = JSON.parse(await readFile(absolutePath, "utf8"));
-  const ids = Array.isArray(document.presets)
-    ? document.presets.map((preset) => preset.id)
-    : document.presetIds;
-  if (!Array.isArray(ids)) {
-    errors.push("environment JSON must contain presets[].id or presetIds.");
-  } else {
-    for (const id of asset.meta.presetIds ?? []) {
-      if (!ids.includes(id)) {
-        errors.push(`environment JSON is missing preset "${id}".`);
-      }
-    }
+  try {
+    JSON.parse(await readFile(absolutePath, "utf8"));
+  } catch (error) {
+    errors.push(
+      `${label} is not valid JSON: ${error instanceof Error ? error.message : error}`,
+    );
   }
-  warnings.push(
-    "environment schema is provisional until Workstream A publishes its sky/time-of-day contract.",
-  );
+  if (label === "environment") {
+    warnings.push(
+      "environment schema is not yet defined by A; C1 validates JSON syntax only.",
+    );
+  }
   return { errors, warnings };
 }
 
-async function validateUi(asset, absolutePath) {
+async function validateFont(asset, absolutePath) {
   const errors = [];
-  const bytes = await readFirstBytes(absolutePath, 1024);
-  const format = asset.meta.format;
+  const bytes = await readFirstBytes(absolutePath, 64);
   const ok =
-    (format === "svg" && isSvg(bytes)) ||
-    (format === "png" && isPng(bytes)) ||
-    (format === "webp" && isWebp(bytes)) ||
-    (format === "ktx2" && isKtx2(bytes));
+    isWoff(bytes) || isWoff2(bytes) || isTtf(bytes) || isOtf(bytes);
   if (!ok) {
-    errors.push(`UI file is not a valid ${format}.`);
+    errors.push("font file is not WOFF, WOFF2, TTF, or OTF.");
   }
   return { errors, warnings: [] };
 }
 
-async function validateAsset(asset, { skipHash }) {
+function isCarModel(asset) {
+  if (asset.kind !== "model") {
+    return false;
+  }
+  const meta = asset.meta ?? {};
+  return (
+    meta.wheelNodes !== undefined ||
+    meta.paintMaterial !== undefined ||
+    meta.liveryMaterial !== undefined ||
+    (typeof meta.group === "string" && meta.group.startsWith("car."))
+  );
+}
+
+async function validateAsset(asset, { skipHash, budgets }) {
   const errors = [];
   const warnings = [];
   const expectedMimeTypes = MIME_BY_KIND[asset.kind];
@@ -158,16 +144,16 @@ async function validateAsset(asset, { skipHash }) {
     }
   }
 
-  if (asset.kind === "car-model" || asset.kind === "track-model") {
+  if (asset.kind === "model") {
     const { validateGlbAsset } = await import("../lib/glb-asset-validation.mjs");
     const glbResult = await validateGlbAsset(asset, absolutePath, {
-      car: asset.kind === "car-model",
+      car: isCarModel(asset),
     });
     errors.push(...glbResult.errors);
     warnings.push(...glbResult.warnings);
   } else if (asset.kind === "texture") {
     try {
-      const textureResult = await validateTexture(asset, absolutePath);
+      const textureResult = await validateTexture(asset, absolutePath, budgets);
       errors.push(...textureResult.errors);
       warnings.push(...textureResult.warnings);
     } catch (error) {
@@ -177,17 +163,22 @@ async function validateAsset(asset, { skipHash }) {
     const audioResult = await validateAudio(asset, absolutePath);
     errors.push(...audioResult.errors);
     warnings.push(...audioResult.warnings);
+  } else if (asset.kind === "font") {
+    const fontResult = await validateFont(asset, absolutePath);
+    errors.push(...fontResult.errors);
+    warnings.push(...fontResult.warnings);
   } else if (asset.kind === "environment") {
-    try {
-      const environmentResult = await validateEnvironment(asset, absolutePath);
-      errors.push(...environmentResult.errors);
-      warnings.push(...environmentResult.warnings);
-    } catch (error) {
-      errors.push(error instanceof Error ? error.message : String(error));
+    const jsonResult = await validateJson(asset, absolutePath, "environment");
+    errors.push(...jsonResult.errors);
+    warnings.push(...jsonResult.warnings);
+  } else if (asset.kind === "data") {
+    if (asset.url.endsWith(".json") || asset.mimeType.includes("json")) {
+      const jsonResult = await validateJson(asset, absolutePath, "data");
+      errors.push(...jsonResult.errors);
+      warnings.push(...jsonResult.warnings);
+    } else {
+      warnings.push("data file is not JSON; only its bytes/hash are checked.");
     }
-  } else if (asset.kind === "ui") {
-    const uiResult = await validateUi(asset, absolutePath);
-    errors.push(...uiResult.errors);
   }
 
   return { errors, warnings };
@@ -231,6 +222,7 @@ async function main() {
     totals.set(asset.kind, (totals.get(asset.kind) ?? 0) + asset.bytes);
     const result = await validateAsset(asset, {
       skipHash: values["skip-hash"],
+      budgets,
     });
     errors.push(...result.errors.map((error) => `${asset.key}: ${error}`));
     warnings.push(...result.warnings.map((warning) => `${asset.key}: ${warning}`));
@@ -248,9 +240,11 @@ async function main() {
   );
   log.info(
     `${manifest.assets?.length ?? 0} assets, ${formatBytes(totalBytes)}, ` +
-      `build ${manifest.buildId?.slice(0, 19) ?? "?"}...`,
+      `build ${manifest.buildId ?? "?"}`,
   );
-  for (const [kind, bytes] of [...totals].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [kind, bytes] of [...totals].sort(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
     log.info(`${kind}: ${formatBytes(bytes)}`);
   }
   if (errors.length > 0) {
