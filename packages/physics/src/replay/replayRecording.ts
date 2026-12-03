@@ -1,5 +1,7 @@
 import {
+  CAR_SCHEMA_VERSION,
   hashVehicleDeterministicState,
+  INPUT_QUANTIZATION,
   sanitizeInputFrame,
   SIM_REPLAY_HASH_ALGORITHM,
   SIM_REPLAY_VERSION,
@@ -58,7 +60,21 @@ export function replayRecording(
 
 function validateRecording(recording: SimReplayRecording): void {
   if (recording.v !== SIM_REPLAY_VERSION) {
-    throw new Error(`Unsupported replay version: ${recording.v}.`);
+    throw new Error(
+      `Unsupported replay version: ${recording.v}. ` +
+        `This build writes and reads v${SIM_REPLAY_VERSION}; re-record older inputs instead of migrating them silently.`,
+    );
+  }
+  if (recording.inputQuantization !== INPUT_QUANTIZATION) {
+    throw new Error(
+      `Unsupported replay input quantization: ${recording.inputQuantization}. Expected ${INPUT_QUANTIZATION}.`,
+    );
+  }
+  if (recording.car?.schemaVersion !== CAR_SCHEMA_VERSION) {
+    throw new Error(
+      `Replay embeds car schema v${recording.car?.schemaVersion}; this build requires v${CAR_SCHEMA_VERSION}. ` +
+        "Car schema v1 recordings are rejected rather than migrated silently; re-record them.",
+    );
   }
   if (recording.simTickHz !== SIM_TICK_HZ) {
     throw new Error(

@@ -1,7 +1,8 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "id": "kestrel-240",
   "name": "Kestrel 240",
+  "classId": "sport-coupe",
   "chassis": {
     "massKg": 1280,
     "centerOfMassM": [0, -0.12, 0],
@@ -63,24 +64,26 @@
       "driven": true
     }
   ],
-  "tire": {
-    "compound": "sport",
-    "pacejka": {
-      "longitudinal": {
-        "b": 10.5,
-        "c": 1.65,
-        "d": 1.15,
-        "e": 0.9
-      },
-      "lateral": {
-        "b": 8.5,
-        "c": 1.35,
-        "d": 1.05,
-        "e": 0.85
-      }
+  "tireSet": {
+    "allowedCompounds": ["street", "sport", "slick"],
+    "defaultCompound": "sport",
+    "pressureRangeKPa": {
+      "front": { "min": 160, "max": 280, "step": 5 },
+      "rear": { "min": 160, "max": 280, "step": 5 }
     },
-    "rollingResistanceCoefficient": 0.012,
-    "relaxationLengthM": 0.35
+    "gripScale": { "front": 1, "rear": 1 }
+  },
+  "aero": {
+    "dragCoefficient": 0.32,
+    "frontalAreaM2": 1.9,
+    "frontDownforceCoefficient": 0.35,
+    "rearDownforceCoefficient": 0.42,
+    "groundEffect": {
+      "minRideHeightM": 0.04,
+      "maxRideHeightM": 0.18,
+      "frontGain": 0.25,
+      "rearGain": 0.2
+    }
   },
   "drivetrain": {
     "layout": "rwd",
@@ -109,6 +112,90 @@
     },
     "differential": {
       "type": "open"
+    }
+  },
+  "defaultGearbox": "auto",
+  "setup": {
+    "defaults": {
+      "tire": {
+        "compound": "sport",
+        "pressureKPa": { "front": 220, "rear": 210 },
+        "camberDeg": { "front": -1.5, "rear": -1.0 },
+        "toeDeg": { "front": 0.1, "rear": 0.1 }
+      },
+      "suspension": {
+        "springRateNPerM": { "front": 39000, "rear": 39000 },
+        "damperCompressionNsPerM": { "front": 2600, "rear": 2600 },
+        "damperReboundNsPerM": { "front": 3400, "rear": 3400 },
+        "antiRollBarNPerM": { "front": 0, "rear": 0 },
+        "rideHeightM": { "front": 0, "rear": 0 }
+      },
+      "brakes": {
+        "biasFront": 0.62
+      },
+      "drivetrain": {
+        "differentialPreloadNm": 0,
+        "differentialPowerRampDeg": 45,
+        "differentialCoastRampDeg": 30,
+        "finalDrive": 3.7,
+        "gearRatios": [3.2, 2.1, 1.5, 1.15, 0.92, 0.78]
+      },
+      "aero": {
+        "frontDownforceSetting": 0.3,
+        "rearDownforceSetting": 0.4
+      }
+    },
+    "limits": {
+      "tire": {
+        "pressureKPa": {
+          "front": { "min": 160, "max": 280, "step": 5 },
+          "rear": { "min": 160, "max": 280, "step": 5 }
+        },
+        "camberDeg": {
+          "front": { "min": -4, "max": 0, "step": 0.1 },
+          "rear": { "min": -4, "max": 0, "step": 0.1 }
+        },
+        "toeDeg": {
+          "front": { "min": -0.5, "max": 0.5, "step": 0.05 },
+          "rear": { "min": -0.5, "max": 0.5, "step": 0.05 }
+        }
+      },
+      "suspension": {
+        "springRateNPerM": {
+          "front": { "min": 15000, "max": 80000, "step": 500 },
+          "rear": { "min": 15000, "max": 80000, "step": 500 }
+        },
+        "damperCompressionNsPerM": {
+          "front": { "min": 500, "max": 8000, "step": 50 },
+          "rear": { "min": 500, "max": 8000, "step": 50 }
+        },
+        "damperReboundNsPerM": {
+          "front": { "min": 500, "max": 8000, "step": 50 },
+          "rear": { "min": 500, "max": 8000, "step": 50 }
+        },
+        "antiRollBarNPerM": {
+          "front": { "min": 0, "max": 50000, "step": 500 },
+          "rear": { "min": 0, "max": 50000, "step": 500 }
+        },
+        "rideHeightM": {
+          "front": { "min": -0.08, "max": 0.08, "step": 0.005 },
+          "rear": { "min": -0.08, "max": 0.08, "step": 0.005 }
+        }
+      },
+      "brakes": {
+        "biasFront": { "min": 0.3, "max": 0.8, "step": 0.01 }
+      },
+      "drivetrain": {
+        "differentialPreloadNm": { "min": 0, "max": 2000, "step": 10 },
+        "differentialPowerRampDeg": { "min": 0, "max": 90, "step": 1 },
+        "differentialCoastRampDeg": { "min": 0, "max": 90, "step": 1 },
+        "finalDrive": { "min": 2.5, "max": 5.5, "step": 0.01 },
+        "gearRatios": { "minCount": 1, "maxCount": 8, "min": 0.05, "max": 10 }
+      },
+      "aero": {
+        "frontDownforceSetting": { "min": 0, "max": 1, "step": 0.01 },
+        "rearDownforceSetting": { "min": 0, "max": 1, "step": 0.01 }
+      }
     }
   }
 }

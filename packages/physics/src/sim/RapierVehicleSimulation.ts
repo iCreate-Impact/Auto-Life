@@ -12,6 +12,7 @@ import {
   NEUTRAL_INPUT,
   PROTOTYPE_CAR_DEFINITION,
   SIM_DT_SECONDS,
+  TIRE_COMPOUNDS,
   WORLD_OBSTACLES,
   type CarDefinition,
   type GearboxMode,
@@ -105,6 +106,7 @@ export class RapierVehicleSimulation implements Simulation {
   simTimeSeconds = 0;
 
   private readonly car: CarDefinition;
+  private readonly tire: (typeof TIRE_COMPOUNDS)[keyof typeof TIRE_COMPOUNDS];
   private readonly hooks: VehicleExtensionHooks;
   private readonly world: World;
   private readonly chassis: RigidBody;
@@ -142,6 +144,7 @@ export class RapierVehicleSimulation implements Simulation {
     hooks: VehicleExtensionHooks = NOOP_VEHICLE_EXTENSION_HOOKS,
   ) {
     this.car = car;
+    this.tire = TIRE_COMPOUNDS[car.tireSet.defaultCompound];
     this.hooks = hooks;
     this.world = new RAPIER.World(GRAVITY);
     this.world.timestep = SIM_DT_SECONDS;
@@ -701,13 +704,13 @@ export class RapierVehicleSimulation implements Simulation {
       wheel.hadContact ? wheel.slipRatio : targetSlipRatio,
       targetSlipRatio,
       travelledM,
-      this.car.tire.relaxationLengthM,
+      this.tire.relaxationLengthM,
     );
     wheel.slipAngleRad = relaxSlip(
       wheel.hadContact ? wheel.slipAngleRad : targetSlipAngle,
       targetSlipAngle,
       travelledM,
-      this.car.tire.relaxationLengthM,
+      this.tire.relaxationLengthM,
     );
     wheel.hadContact = true;
 
@@ -715,11 +718,11 @@ export class RapierVehicleSimulation implements Simulation {
       normalLoadN: wheel.normalLoadN,
       slipRatio: wheel.slipRatio,
       slipAngleRad: wheel.slipAngleRad,
-      longitudinal: this.car.tire.pacejka.longitudinal,
-      lateral: this.car.tire.pacejka.lateral,
+      longitudinal: this.tire.pacejka.longitudinal,
+      lateral: this.tire.pacejka.lateral,
     });
     const rollingResistance =
-      this.car.tire.rollingResistanceCoefficient *
+      this.tire.rollingResistanceCoefficient *
       wheel.normalLoadN *
       clamp(vLong / 2, -1, 1);
     wheel.longitudinalForceN =

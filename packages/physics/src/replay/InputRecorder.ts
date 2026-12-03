@@ -1,5 +1,6 @@
 import {
   hashVehicleDeterministicState,
+  INPUT_QUANTIZATION,
   SIM_REPLAY_HASH_ALGORITHM,
   SIM_REPLAY_VERSION,
   SIM_TICK_HZ,
@@ -67,6 +68,7 @@ export class InputRecorder {
     const recording: SimReplayRecording = {
       v: SIM_REPLAY_VERSION,
       simTickHz: SIM_TICK_HZ,
+      inputQuantization: INPUT_QUANTIZATION,
       car: this.car,
       hashAlgorithm: SIM_REPLAY_HASH_ALGORITHM,
       initialState: this.initialState,

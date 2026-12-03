@@ -6,6 +6,7 @@ import {
   validateCarDefinition,
   type CarDefinition,
 } from "./carDefinition";
+import { TIRE_COMPOUNDS } from "./tireCompounds";
 
 type Mutable<T> = T extends readonly (infer U)[]
   ? Mutable<U>[]
@@ -27,16 +28,40 @@ describe("car definition validation", () => {
       6,
     );
     expect(
-      PROTOTYPE_CAR_DEFINITION.tire.pacejka.longitudinal.d,
+      TIRE_COMPOUNDS[PROTOTYPE_CAR_DEFINITION.tireSet.defaultCompound].pacejka
+        .longitudinal.d,
     ).toBeGreaterThan(0);
     expect(
-      "mu" in PROTOTYPE_CAR_DEFINITION.tire.pacejka.longitudinal,
+      "mu" in
+        TIRE_COMPOUNDS[PROTOTYPE_CAR_DEFINITION.tireSet.defaultCompound]
+          .pacejka.longitudinal,
     ).toBe(false);
   });
 
-  it("rejects an unsupported schema version", () => {
+  it("rejects car schema v1 instead of silently reinterpreting it", () => {
+    const oldCar: Record<string, unknown> = {
+      ...mutableCar(),
+      schemaVersion: 1,
+    };
+    expect(() => validateCarDefinition(oldCar)).toThrow(
+      /expected 2, got 1.*not migrated silently/i,
+    );
+  });
+
+  it("rejects a compound that is not in the car's allowed set", () => {
     const car = mutableCar();
-    car.schemaVersion = 2;
+    car.tireSet.allowedCompounds = ["street"];
+    car.tireSet.defaultCompound = "sport";
+    expect(() => validateCarDefinition(car)).toThrow(
+      /defaultCompound.*allowedCompounds/i,
+    );
+  });
+
+  it("rejects an unsupported schema version", () => {
+    const car: Record<string, unknown> = {
+      ...mutableCar(),
+      schemaVersion: 3,
+    };
     expect(() => validateCarDefinition(car)).toThrow(/schemaVersion/);
   });
 

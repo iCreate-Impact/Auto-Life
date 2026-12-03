@@ -1,0 +1,130 @@
+import { describe, expect, it } from "vitest";
+
+import type {
+  TrackDefinition,
+  TrackGate,
+  TrackSplineDefinition,
+} from "./trackDefinition";
+import { sampleTrackSpline } from "./trackGeometry";
+import { validateTrackDefinition } from "./trackValidation";
+
+function spline(): TrackSplineDefinition {
+  return {
+    interpolation: "centripetal-catmull-rom",
+    sampleSpacingM: 5,
+    points: [
+      { positionM: [0, 0, 0], widthM: 12, bankingRad: 0 },
+      { positionM: [100, 0, 0], widthM: 12, bankingRad: 0 },
+      { positionM: [100, 0, 60], widthM: 12, bankingRad: 0.03 },
+      { positionM: [0, 0, 60], widthM: 12, bankingRad: 0 },
+    ],
+  };
+}
+
+function gates(lengthM: number): TrackGate[] {
+  return [
+    { id: "start-finish", kind: "startFinish", sM: 0, widthM: 12, heightM: 6 },
+    {
+      id: "sector-1",
+      kind: "sector",
+      sM: lengthM * 0.33,
+      widthM: 12,
+      heightM: 6,
+    },
+    {
+      id: "sector-2",
+      kind: "sector",
+      sM: lengthM * 0.66,
+      widthM: 12,
+      heightM: 6,
+    },
+  ];
+}
+
+function trackInput(): Record<string, unknown> {
+  const trackSpline = spline();
+  const lengthM = sampleTrackSpline(trackSpline, true).lengthM;
+  return {
+    schemaVersion: 1,
+    id: "test-circuit",
+    revision: 1,
+    name: "Test Circuit",
+    kind: "circuit",
+    closed: true,
+    spline: trackSpline,
+    gates: gates(lengthM),
+    sectors: [
+      { index: 1, startGateId: "start-finish", endGateId: "sector-1" },
+      { index: 2, startGateId: "sector-1", endGateId: "sector-2" },
+      { index: 3, startGateId: "sector-2", endGateId: "start-finish" },
+    ],
+    surfaces: [
+      {
+        id: "asphalt",
+        surface: "asphalt",
+        sStartM: 0,
+        sEndM: lengthM,
+      },
+    ],
+    kerbs: [],
+    walls: [],
+    boundsM: {
+      min: [-30, -5, -30],
+      max: [130, 5, 90],
+    },
+  };
+}
+
+describe("track definition validation", () => {
+  it("accepts a well-formed circuit", () => {
+    const track = validateTrackDefinition(trackInput());
+    expect(track.id).toBe("test-circuit");
+    expect(track.kind).toBe("circuit");
+    expect(track.closed).toBe(true);
+    expect(track.sectors).toHaveLength(3);
+  });
+
+  it("rejects a non-contract interpolation", () => {
+    const input = trackInput();
+    (input.spline as Record<string, unknown>).interpolation = "linear";
+    expect(() => validateTrackDefinition(input)).toThrow(
+      /interpolation.*centripetal/i,
+    );
+  });
+
+  it("rejects a gate past the sampled length", () => {
+    const input = trackInput();
+    const gateList = input.gates as Array<Record<string, unknown>>;
+    gateList[1].sM = 10_000;
+    expect(() => validateTrackDefinition(input)).toThrow(/sM/);
+  });
+
+  it("rejects overlapping surface zones", () => {
+    const input = trackInput();
+    const lengthM = sampleTrackSpline(spline(), true).lengthM;
+    input.surfaces = [
+      { id: "asphalt", surface: "asphalt", sStartM: 0, sEndM: lengthM },
+      { id: "kerb", surface: "kerb", sStartM: 10, sEndM: 20 },
+    ];
+    expect(() => validateTrackDefinition(input)).toThrow(/overlap/);
+  });
+
+  it("rejects a circuit with separate start and finish gates", () => {
+    const input = trackInput();
+    const gateList = input.gates as Array<Record<string, unknown>>;
+    gateList.push({
+      id: "finish",
+      kind: "finish",
+      sM: 10,
+      widthM: 12,
+      heightM: 6,
+    });
+    expect(() => validateTrackDefinition(input)).toThrow(/startFinish/);
+  });
+
+  it("keeps the returned definition typed and closed", () => {
+    const track: TrackDefinition = validateTrackDefinition(trackInput());
+    expect(track.schemaVersion).toBe(1);
+    expect(track.boundsM.max[0]).toBe(130);
+  });
+});
