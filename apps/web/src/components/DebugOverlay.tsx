@@ -112,6 +112,10 @@ export function DebugOverlay() {
             }
           />
           <Metric
+            label="Mode"
+            value={telemetry?.gearboxMode?.toUpperCase() ?? "waiting"}
+          />
+          <Metric
             label="Engine"
             value={
               telemetry
@@ -168,8 +172,8 @@ export function DebugOverlay() {
       </section>
 
       <footer className="debug-footer">
-        <span>R record · P replay</span>
-        <span>F5 forces · F3 hide</span>
+        <span>M auto/manual · Q/E shift</span>
+        <span>R record · P replay · F5 forces · F3 hide</span>
       </footer>
     </aside>
   );

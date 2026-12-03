@@ -258,6 +258,8 @@ export class CarVisual {
         wheelSpec.hardpointM[1] - suspensionLength,
         wheelSpec.hardpointM[2],
       );
+      // Physics already emits the right-handed Y angle: input +1 (right)
+      // becomes a negative steerRad and points the wheel toward world -X.
       pivot.rotation.y = wheelState.steerRad;
       spin.rotation.x = wheelState.spinRad % TAU;
     }

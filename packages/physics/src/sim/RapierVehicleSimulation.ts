@@ -14,6 +14,7 @@ import {
   SIM_DT_SECONDS,
   WORLD_OBSTACLES,
   type CarDefinition,
+  type GearboxMode,
   type InputFrame,
   type SimSnapshot,
   type SimTelemetry,
@@ -57,6 +58,11 @@ const SPEED_FLOOR_MS = 1.5;
 const MAX_SLIP_RATIO = 4;
 const MAX_SLIP_ANGLE_RAD = Math.PI * 0.5;
 const AUTO_UPSHIFT_MARGIN_RPM = 250;
+const AUTO_DOWNSHIFT_RPM = 1_900;
+const AUTO_REVERSE_HOLD_SECONDS = 0.35;
+const AUTO_REVERSE_ENTRY_SPEED_MS = 0.8;
+const AUTO_REVERSE_EXIT_SPEED_MS = 0.5;
+const AUTO_REVERSE_MOVED_SPEED_MS = 1.0;
 const TAU = Math.PI * 2;
 
 interface WheelRuntime {
@@ -123,7 +129,10 @@ export class RapierVehicleSimulation implements Simulation {
   private lastInputSequence = -1;
   private pendingShift = 0;
   private gear = 1;
+  private gearboxMode: GearboxMode = "auto";
   private shiftTimerSeconds = 0;
+  private autoReverseHoldSeconds = 0;
+  private reverseExitArmed = false;
   private engineRpm = 0;
   private engineTorqueNm = 0;
   private driveTorquePerWheelNm = 0;
@@ -155,10 +164,13 @@ export class RapierVehicleSimulation implements Simulation {
   setInput(input: InputFrame): void {
     if (input.sequence !== this.lastInputSequence) {
       this.lastInputSequence = input.sequence;
-      if (input.shiftUp) {
-        this.pendingShift = 1;
-      } else if (input.shiftDown) {
-        this.pendingShift = -1;
+      if (input.gearboxMode !== this.gearboxMode) {
+        this.gearboxMode = input.gearboxMode;
+        this.autoReverseHoldSeconds = 0;
+        this.reverseExitArmed = false;
+      }
+      if (input.shiftUp !== input.shiftDown) {
+        this.pendingShift = input.shiftUp ? 1 : -1;
       }
     }
     this.input = input;
@@ -231,8 +243,11 @@ export class RapierVehicleSimulation implements Simulation {
       linearVelocity: [linvel.x, linvel.y, linvel.z],
       angularVelocity: [angvel.x, angvel.y, angvel.z],
       gear: this.gear,
+      gearboxMode: this.gearboxMode,
       pendingShift: this.pendingShift,
       shiftTimerSeconds: this.shiftTimerSeconds,
+      autoReverseHoldSeconds: this.autoReverseHoldSeconds,
+      reverseExitArmed: this.reverseExitArmed,
       engineRpm: this.engineRpm,
       engineTorqueNm: this.engineTorqueNm,
       driveTorquePerWheelNm: this.driveTorquePerWheelNm,
@@ -259,6 +274,7 @@ export class RapierVehicleSimulation implements Simulation {
     out.tick = this.tick;
     out.simTimeSeconds = this.simTimeSeconds;
     out.gear = this.gear;
+    out.gearboxMode = this.gearboxMode;
     out.engineRpm = this.engineRpm;
     out.engineTorqueNm = this.engineTorqueNm;
     out.driveTorquePerWheelNm = this.driveTorquePerWheelNm;
@@ -283,6 +299,7 @@ export class RapierVehicleSimulation implements Simulation {
 
   getDebugState(): {
     gear: number;
+    gearboxMode: GearboxMode;
     engineRpm: number;
     engineTorqueNm: number;
     driveTorquePerWheelNm: number;
@@ -299,6 +316,7 @@ export class RapierVehicleSimulation implements Simulation {
   } {
     return {
       gear: this.gear,
+      gearboxMode: this.gearboxMode,
       engineRpm: this.engineRpm,
       engineTorqueNm: this.engineTorqueNm,
       driveTorquePerWheelNm: this.driveTorquePerWheelNm,
@@ -402,40 +420,100 @@ export class RapierVehicleSimulation implements Simulation {
     const gearbox = this.car.drivetrain.gearbox;
     const engine = this.car.drivetrain.engine;
     const drivenOmega = this.averageDrivenWheelSpeed();
+    const speedMs = Math.hypot(this.bodyLinvel.x, this.bodyLinvel.z);
     const wheelRpm = engineRpmFromWheelSpeed(
       drivenOmega,
       gearbox,
       this.gear,
     );
-    this.engineRpm = Math.max(engine.idleRpm, wheelRpm);
+    // Brake torque can lock the driven wheels while the car is still moving.
+    // Use road speed as a floor so the displayed rpm and auto-shift points do
+    // not collapse to idle during a lock-up. Wheelspin still wins via max().
+    const roadRpm = engineRpmFromWheelSpeed(
+      this.roadWheelOmega(),
+      gearbox,
+      this.gear,
+    );
+    this.engineRpm = Math.max(engine.idleRpm, wheelRpm, roadRpm);
 
     const maxGear = gearbox.gearRatios.length;
-    let shifting = false;
-    if (this.pendingShift !== 0 && this.shiftTimerSeconds <= 0) {
-      const nextGear = clamp(
-        this.gear + this.pendingShift,
-        -1,
-        maxGear,
-      );
-      if (nextGear !== this.gear) {
-        this.gear = nextGear;
-        this.shiftTimerSeconds = gearbox.shiftTimeSeconds;
-        shifting = true;
+    let shiftedThisTick = false;
+
+    // One-shot shift requests work in both modes. A request during an active
+    // shift is discarded instead of being replayed later.
+    if (this.pendingShift !== 0) {
+      if (this.shiftTimerSeconds <= 0) {
+        const nextGear = clamp(
+          this.gear + this.pendingShift,
+          -1,
+          maxGear,
+        );
+        if (
+          nextGear !== this.gear &&
+          this.canSelectGear(nextGear, drivenOmega)
+        ) {
+          this.shiftTo(nextGear, gearbox.shiftTimeSeconds);
+          shiftedThisTick = true;
+        }
       }
       this.pendingShift = 0;
     }
 
-    if (
-      !shifting &&
-      this.shiftTimerSeconds <= 0 &&
-      this.gear >= 1 &&
-      this.input.throttle > 0.05 &&
-      this.engineRpm > engine.redlineRpm - AUTO_UPSHIFT_MARGIN_RPM &&
-      this.gear < maxGear
-    ) {
-      this.gear += 1;
-      this.shiftTimerSeconds = gearbox.shiftTimeSeconds;
-      shifting = true;
+    if (this.gearboxMode === "auto") {
+      if (!shiftedThisTick && this.shiftTimerSeconds <= 0) {
+        if (this.gear === -1) {
+          if (speedMs > AUTO_REVERSE_MOVED_SPEED_MS) {
+            this.reverseExitArmed = true;
+          }
+          if (
+            this.reverseExitArmed &&
+            speedMs < AUTO_REVERSE_EXIT_SPEED_MS &&
+            this.input.throttle > 0.1
+          ) {
+            this.shiftTo(1, gearbox.shiftTimeSeconds);
+            shiftedThisTick = true;
+          }
+        } else if (
+          this.gear >= 0 &&
+          this.gear <= 1 &&
+          speedMs < AUTO_REVERSE_ENTRY_SPEED_MS &&
+          this.input.brake > 0.15
+        ) {
+          this.autoReverseHoldSeconds += SIM_DT_SECONDS;
+          if (this.autoReverseHoldSeconds >= AUTO_REVERSE_HOLD_SECONDS) {
+            this.shiftTo(-1, gearbox.shiftTimeSeconds);
+            shiftedThisTick = true;
+          }
+        } else {
+          this.autoReverseHoldSeconds = 0;
+        }
+      }
+
+      if (
+        !shiftedThisTick &&
+        this.shiftTimerSeconds <= 0 &&
+        this.gear >= 1
+      ) {
+        if (
+          this.gear < maxGear &&
+          this.input.throttle > 0.05 &&
+          this.engineRpm >
+            engine.redlineRpm - AUTO_UPSHIFT_MARGIN_RPM
+        ) {
+          this.shiftTo(this.gear + 1, gearbox.shiftTimeSeconds);
+          shiftedThisTick = true;
+        } else if (
+          this.gear > 1 &&
+          this.engineRpm < AUTO_DOWNSHIFT_RPM &&
+          this.canSelectGear(this.gear - 1, drivenOmega)
+        ) {
+          this.shiftTo(this.gear - 1, gearbox.shiftTimeSeconds);
+          shiftedThisTick = true;
+        }
+      }
+    } else {
+      this.autoReverseHoldSeconds = 0;
+      this.reverseExitArmed = false;
     }
 
     if (this.shiftTimerSeconds > 0) {
@@ -450,9 +528,11 @@ export class RapierVehicleSimulation implements Simulation {
 
     const effectiveThrottle =
       this.input.throttle * (1 - this.input.clutch);
-    this.engineTorqueNm =
-      sampleEngineTorqueNm(engine, this.engineRpm) *
-      effectiveThrottle;
+    const revLimited = this.engineRpm >= engine.redlineRpm;
+    this.engineTorqueNm = revLimited
+      ? 0
+      : sampleEngineTorqueNm(engine, this.engineRpm) *
+        effectiveThrottle;
     this.driveTorquePerWheelNm = driveTorquePerDrivenWheelNm(
       engine,
       gearbox,
@@ -461,6 +541,29 @@ export class RapierVehicleSimulation implements Simulation {
       effectiveThrottle,
       this.drivenWheelIndices.length,
     );
+  }
+
+  private canSelectGear(
+    nextGear: number,
+    drivenOmega: number,
+  ): boolean {
+    if (nextGear === 0) {
+      return true;
+    }
+    const rpm = engineRpmFromWheelSpeed(
+      Math.max(drivenOmega, this.roadWheelOmega()),
+      this.car.drivetrain.gearbox,
+      nextGear,
+    );
+    return rpm <= this.car.drivetrain.engine.redlineRpm;
+  }
+
+  private shiftTo(nextGear: number, shiftTimeSeconds: number): void {
+    this.gear = nextGear;
+    this.shiftTimerSeconds = shiftTimeSeconds;
+    this.pendingShift = 0;
+    this.autoReverseHoldSeconds = 0;
+    this.reverseExitArmed = false;
   }
 
   private averageDrivenWheelSpeed(): number {
@@ -474,10 +577,20 @@ export class RapierVehicleSimulation implements Simulation {
     return sum / this.drivenWheelIndices.length;
   }
 
+  private roadWheelOmega(): number {
+    const radiusM = this.car.wheels[0]?.radiusM ?? 0;
+    if (radiusM <= 0) {
+      return 0;
+    }
+    return Math.hypot(this.bodyLinvel.x, this.bodyLinvel.z) / radiusM;
+  }
+
   private updateWheel(wheel: WheelRuntime): void {
     const definition = wheel.definition;
+    // Driver +1 means right. In the right-handed world +Z forward, +X left,
+    // a right turn is a negative rotation about +Y.
     wheel.steerRad = definition.steerable
-      ? this.input.steer *
+      ? -this.input.steer *
         ((this.car.steering.maxAngleDeg * Math.PI) / 180)
       : 0;
 
@@ -693,7 +806,9 @@ export class RapierVehicleSimulation implements Simulation {
       rotateVector(this.bodyRotation, 0, 0, 1, wheel.forward);
       projectOnPlane(wheel.forward, wheel.normal);
     }
-    cross(wheel.right, wheel.normal, wheel.forward);
+    // Right-handed vehicle right: forward x up. For a +Z-facing car this is
+    // world -X, which is also screen-right for the chase camera.
+    cross(wheel.right, wheel.forward, wheel.normal);
     normalize(wheel.right);
   }
 
@@ -762,7 +877,7 @@ function createWheelRuntime(
     contactPoint: { x: 0, y: 0, z: 0 },
     normal: { x: 0, y: 1, z: 0 },
     forward: { x: 0, y: 0, z: 1 },
-    right: { x: 1, y: 0, z: 0 },
+    right: { x: -1, y: 0, z: 0 },
     hardpointVelocity: { x: 0, y: 0, z: 0 },
     contactVelocity: { x: 0, y: 0, z: 0 },
     tireForce: { x: 0, y: 0, z: 0 },

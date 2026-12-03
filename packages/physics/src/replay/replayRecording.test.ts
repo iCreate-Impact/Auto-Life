@@ -55,6 +55,38 @@ describe("input replay", () => {
     simulation.dispose();
   });
 
+  it("replays manual neutral and reverse shifts deterministically", () => {
+    const simulation = new RapierVehicleSimulation();
+    const recorder = new InputRecorder();
+    recorder.start(simulation, PROTOTYPE_CAR_DEFINITION);
+
+    for (let tick = 1; tick <= 300; tick += 1) {
+      const input = sanitizeInputFrame(
+        {
+          gearboxMode: "manual",
+          throttle: tick >= 120 && tick < 240 ? 0.35 : 0,
+          brake: tick >= 240 ? 0.4 : 0,
+          shiftDown: tick === 20 || tick === 80,
+          shiftUp: tick === 260,
+        },
+        tick,
+      );
+      simulation.setInput(input);
+      simulation.step();
+      recorder.record(simulation.tick, input);
+    }
+
+    const recording = recorder.finish(simulation);
+    const replay = replayRecording(recording);
+
+    expect(replay.initialStateMatched).toBe(true);
+    expect(replay.finalStateMatched).toBe(true);
+    expect(replay.finalHash).toBe(recording.finalHash);
+    expect(replay.frameCount).toBe(300);
+
+    simulation.dispose();
+  });
+
   it("rejects a recording with a missing tick", () => {
     const simulation = new RapierVehicleSimulation();
     const recorder = new InputRecorder();

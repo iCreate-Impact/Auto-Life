@@ -1,6 +1,7 @@
 import {
   applySteeringAssists,
   createTimedSimSnapshot,
+  type GearboxMode,
   type InputFrame,
   type TimedSimSnapshot,
 } from "@auto-life/shared";
@@ -22,6 +23,7 @@ export interface SimInputControllerOptions {
 export interface SimInputDebugState {
   assistsEnabled: boolean;
   gamepadConnected: boolean;
+  gearboxMode: GearboxMode;
   driverSteer: number;
   steer: number;
   throttle: number;
@@ -63,6 +65,7 @@ export class SimInputController {
   private handbrake = false;
   private shiftUp = false;
   private shiftDown = false;
+  private gearboxMode: GearboxMode = "auto";
   private assistsEnabled: boolean;
   private gamepadConnected = false;
   private speedMs = 0;
@@ -113,6 +116,7 @@ export class SimInputController {
     return {
       assistsEnabled: this.assistsEnabled,
       gamepadConnected: this.gamepadConnected,
+      gearboxMode: this.gearboxMode,
       driverSteer: this.steer,
       steer: this.shapedSteer(),
       throttle: this.throttle,
@@ -133,6 +137,7 @@ export class SimInputController {
       clutch: 0,
       shiftUp: false,
       shiftDown: false,
+      gearboxMode: this.gearboxMode,
     };
   }
 
@@ -165,6 +170,7 @@ export class SimInputController {
       clutch: 0,
       shiftUp,
       shiftDown,
+      gearboxMode: this.gearboxMode,
     });
     this.shiftUp = false;
     this.shiftDown = false;
@@ -242,6 +248,11 @@ export class SimInputController {
     if (event.repeat) {
       return;
     }
+    if (event.code === "KeyM") {
+      this.gearboxMode =
+        this.gearboxMode === "auto" ? "manual" : "auto";
+      return;
+    }
     this.pressed.add(event.code);
     if (event.code === "KeyE") {
       this.shiftUp = true;
@@ -290,6 +301,7 @@ function isGameKey(code: string): boolean {
     code === "KeyD" ||
     code === "KeyE" ||
     code === "KeyQ" ||
+    code === "KeyM" ||
     code === "Space" ||
     code.startsWith("Arrow")
   );

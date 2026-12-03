@@ -35,7 +35,8 @@ and sim-to-render state age.
 | S / Down | Brake |
 | A / D or Left / Right | Steer |
 | Space | Handbrake |
-| Q / E | Shift down / up (repeated shifts reach neutral and reverse) |
+| M | Toggle AUTO / MANUAL gearbox (default AUTO) |
+| Q / E | Shift down / up (1 → N → R and R → N → 1; also works as an override in AUTO) |
 | C | Chase / hood camera |
 | F3 | Debug overlay |
 | F4 | Assists on/off (default on) |
@@ -45,6 +46,10 @@ and sim-to-render state age.
 
 Standard-mapping gamepad: left stick steers, right trigger throttles, left
 trigger brakes, A handbrake, LB/RB shift down/up.
+
+In AUTO, holding S at near-zero speed engages reverse after a short hold. Once
+reverse has moved the car, stopping and pressing W again selects first gear.
+In MANUAL, Q/E reach neutral and reverse directly. R remains the recording key.
 
 Assists only shape the normalized `InputFrame` on the main thread. The physics
 worker never reads an assist flag, so recorded input stays valid.
