@@ -23,4 +23,3 @@ export const pow = Math.pow;
 export const tanh = Math.tanh;
 export const cbrt = Math.cbrt;
 export const hypot = Math.hypot;
-export const sqrt = Math.sqrt;

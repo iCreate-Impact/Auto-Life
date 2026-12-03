@@ -92,7 +92,7 @@ describe("input replay", () => {
 
   it("records and replays the effective setup", () => {
     const tuned = {
-      ...structuredClone(SETUP),
+      ...(JSON.parse(JSON.stringify(SETUP)) as typeof SETUP),
       aero: {
         ...SETUP.aero,
         frontDownforceSetting: 1,

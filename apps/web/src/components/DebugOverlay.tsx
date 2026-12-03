@@ -123,6 +123,14 @@ export function DebugOverlay() {
                 : "waiting"
             }
           />
+          <Metric
+            label="Aero drag"
+            value={`${format(telemetry?.aeroDragN, 0)} N`}
+          />
+          <Metric
+            label="Downforce F/R"
+            value={`${format(telemetry?.downforceFrontN, 0)} / ${format(telemetry?.downforceRearN, 0)} N`}
+          />
           <Metric label="Record" value={recording ? "REC" : "idle"} />
           <Metric
             label="Replay"
@@ -148,6 +156,10 @@ export function DebugOverlay() {
               <th>Load</th>
               <th>Fx / Fy</th>
               <th>Use</th>
+              <th>Surface</th>
+              <th>Core</th>
+              <th>Pressure</th>
+              <th>Wear</th>
             </tr>
           </thead>
           <tbody>
@@ -164,6 +176,10 @@ export function DebugOverlay() {
                     {format((wheel?.lateralForceN ?? 0) / 1000, 2)} kN
                   </td>
                   <td>{format((wheel?.frictionUsage ?? 0) * 100, 0)}%</td>
+                  <td>{format(wheel?.surfaceTempC, 0)} °C</td>
+                  <td>{format(wheel?.coreTempC, 0)} °C</td>
+                  <td>{format(wheel?.pressureKPa, 0)} kPa</td>
+                  <td>{format((wheel?.wear01 ?? 0) * 100, 2)}%</td>
                 </tr>
               );
             })}

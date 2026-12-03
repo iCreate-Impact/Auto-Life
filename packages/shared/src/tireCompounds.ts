@@ -105,7 +105,7 @@ export const TIRE_COMPOUNDS: Readonly<
         heatGainKPaPerC: 0.35,
       },
       wear: {
-        ratePerFrictionUsage: 0.000022,
+        ratePerFrictionUsage: 0.00025,
         gripLossAtFullWear: 0.3,
         temperatureMultiplier: 1.8,
       },
@@ -142,7 +142,7 @@ export const TIRE_COMPOUNDS: Readonly<
         heatGainKPaPerC: 0.38,
       },
       wear: {
-        ratePerFrictionUsage: 0.000028,
+        ratePerFrictionUsage: 0.00035,
         gripLossAtFullWear: 0.28,
         temperatureMultiplier: 1.6,
       },
@@ -178,7 +178,7 @@ export const TIRE_COMPOUNDS: Readonly<
         heatGainKPaPerC: 0.4,
       },
       wear: {
-        ratePerFrictionUsage: 0.000045,
+        ratePerFrictionUsage: 0.00045,
         gripLossAtFullWear: 0.35,
         temperatureMultiplier: 1.4,
       },

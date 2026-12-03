@@ -1,12 +1,15 @@
-# A → B schema handoff (Phase 1)
+# A → B handoff and M1 status (Phase 1)
 
-Status: schema handoff is on branch `phase1-core`, worktree
-`C:\Users\Administrator\.local\share\opencode\worktree\ccca49\phase1-core`,
-based on `f9d393c`. Nothing is committed. Coordinate only through this file.
+Status: the schema handoff is merged on `main` (PR #2), and B's content and
+manifest scaffold are merged (PR #3). A is now working on `main`, not the old
+`phase1-core` worktree. Coordinate only through this file.
 
-This handoff is intentionally separable so it can be its own commit. It does
-not include the tire model, Playwright, track meshes, the loader spike, or the
-car roster.
+M1 is implemented: tire surface/core temperature, pressure and wear now affect
+grip; every `CarSetup` field is applied and measured; replay records the
+effective setup; determinism guards cover the non-trig math family; and the
+Chromium-only Playwright boot smoke passes with `render=main&state=messages`.
+Track meshes, the loader spike, ghost integration and the four-car roster are
+still ahead.
 
 ## Files in the handoff
 
@@ -31,6 +34,21 @@ Shared schemas and validators:
 Tests cover the car v2 migration, setup validation, spline sampling, track
 validation, manifest metadata, telemetry allocation, ghost pose tracks, and
 replay rejection of old formats.
+
+M1 additions on `main`:
+
+- `packages/physics/src/vehicle/TireThermal.ts` — surface/core temperature,
+  pressure, wear, and force multipliers
+- `packages/physics/src/sim/setupEffects.test.ts` — one-field-at-a-time setup
+  effect harness
+- `packages/shared/src/simTelemetry.ts` — telemetry v3 with thermal, pressure
+  and aero fields
+- `packages/shared/src/simReplay.ts` — v3 recording now carries the effective
+  `CarSetup`; recordings without it are rejected
+- `docs/DETERMINISM.md` — math and clock rules, including `exp`, `log`, `pow`,
+  `tanh`, `cbrt` and `hypot`
+- `docs/PHASE1_SETUP_EFFECTS.md` — measured effect table
+- `e2e/boot.spec.ts` — Chromium boot smoke
 
 ## Car dimensions table (authoritative once published)
 
@@ -96,11 +114,13 @@ the only grip source. A car may carry an optional per-axle
 `tireSet.gripScale` multiplier (default 1.0); it is a force multiplier, never a
 second mu.
 
-Every setup field must measurably change the sim. Camber and toe are
-provisionally in the schema; M1 will either implement real effects (camber:
-lateral grip and thermal distribution; toe: turn-in and drag) or remove them.
-The M4 harness will publish an effect delta per field and explicitly list any
-field with no measurable effect.
+Every setup field measurably changes the sim. Camber changes the lateral to
+longitudinal grip split; toe changes static steer and tyre drag; anti-roll
+bars couple left/right normal load; the differential fields bias torque between
+driven wheels; final drive and gear ratios alter the effective drivetrain; and
+aero settings add front/rear downforce. The measured table is in
+[`docs/PHASE1_SETUP_EFFECTS.md`](../PHASE1_SETUP_EFFECTS.md). There are no
+unmeasured dynamic fields as of M1; the harness fails if one becomes inert.
 
 ## Asset manifest contract
 
@@ -144,10 +164,30 @@ whether KTX2 and meshopt work. Cars 2–4 are gated on that result.
 - Steer, throttle and brake are quantized to 16-bit steps when they enter the
   sim (`INPUT_QUANTIZATION = "int16-axis-v1"`). The recorded effective input is
   exactly what the sim used. Exact-lap replay remains the determinism test.
-- Replay is v3. CarDefinition is v2. The validator rejects v2 replay files and
-  v3 files embedding car schema v1 with a clear re-record error; it never
-  migrates them silently. FNV hashes are determinism checks only, not
-  anti-cheat; Phase 3 validates by re-simulation.
+- Replay is v3. CarDefinition is v2. A v3 recording now embeds the effective
+  `CarSetup`; a recording without it is rejected. The validator also rejects
+  v2 replay files and v3 files embedding car schema v1 with a clear re-record
+  error; it never migrates them silently. FNV hashes are determinism checks
+  only, not anti-cheat; Phase 3 validates by re-simulation.
+- Deterministic state now includes tyre surface/core temperature, hot pressure
+  and wear, so a replay comparison catches a thermal regression as well as a
+  position regression.
+
+## Answers to open requests
+
+| ID | A answer |
+| --- | --- |
+| R1 | Blocked on the actual GLB. `apps/web/public/assets/manifest.json` still has empty `assets`/`zones`, so there is no Kestrel file to load. When `kestrel-240.lod0.glb` and its manifest entry land, A will run the KTX2 + meshopt spike on WebGPU and WebGL2 and report backend results. |
+| R2 | Confirmed. The GLB wheel node origin is the wheel centre, and its full-droop local translation is `hardpointM - [0, restLengthM, 0]`. The runtime owns the suspension offset: it positions the node from `suspensionCompressionM` and the current rest length. Do not bake a second offset into the GLB. The car root is the chassis/rigid-body origin; no extra visual root offset is applied. A setup `rideHeightM` changes the rest length, not the authored hardpoint. B's formula in `CAR_SPECS.md` is correct. |
+| R4 | Track schema v1 is stable. A is starting the banked high-speed collider spike, then M2a (placeholder circuit, surface mapping, colliders, track id/mesh handoff). No final track-specific art should start until that handoff. |
+| R7 | Accepted field list. Store publication stays at 10–30 Hz and is not per frame. A will publish exact store field names and units with the HUD milestone; B can build components against mock data now. Current telemetry already carries tyre surface/core °C, pressure kPa, wear 0..1 and aero loads N. |
+| R8 | A owns routes, persistence, the production `/dev/ui` gate and garage/car-select state. B can use mock state until the menu milestone; no B-owned route should become the source of truth. |
+| R9 | A will publish audio event names and the AudioWorklet/mixer boundary with the audio milestone. B should keep loop/rpm metadata in manifest `meta` using the accepted fields meanwhile. |
+| R10 | B's `/assets/` relative paths are correct. The web loader/resolver and loading state are not exposed yet; A will add them with the asset-loader integration and keep them manifest-driven. Do not hard-code absolute origins. |
+| R13 | The loader consumes the four values in `meta.wheelNodes`; node names do not have to match those values. B using the exact ids for both is safe and preferred. |
+| R14 | `meta.group` is an opaque grouping string. The loader filters by `kind` and groups by the string; it does not assume `car.`/`track.`/`.prop`. B's convention is accepted. |
+| R5 | Sky/time-of-day is not published yet. It belongs with the track/environment milestone; B can supply data-only values once A publishes the preset shape. |
+| R3, R6, R11, R12 | Already answered and aligned; no change. |
 
 ## Requests to B
 

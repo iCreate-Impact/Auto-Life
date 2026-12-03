@@ -1,12 +1,23 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join, relative, sep } from "node:path";
-
 import { describe, expect, it } from "vitest";
 
 import * as math from "./trig";
 
-const SOURCE_ROOT = join(process.cwd(), "packages/physics/src");
-const WRAPPER_FILE = join(SOURCE_ROOT, "math", "trig.ts");
+// Vitest provides Vite's raw-module glob at runtime. Declare only the shape we
+// use so the physics package still typechecks without pulling in browser types.
+declare global {
+  interface ImportMeta {
+    glob(
+      pattern: string,
+      options: { query: string; import: string; eager: true },
+    ): Record<string, string>;
+  }
+}
+
+const SOURCE_MODULES = import.meta.glob("../**/*.ts", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+}) as Record<string, string>;
 
 const WRAPPED_FUNCTIONS = [
   "sin",
@@ -27,26 +38,17 @@ const FORBIDDEN_MATH = new RegExp(
   "g",
 );
 
-function sourceFiles(): string[] {
-  const result: string[] = [];
-  const walk = (directory: string): void => {
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      const path = join(directory, entry.name);
-      if (entry.isDirectory()) {
-        walk(path);
-      } else if (entry.isFile() && entry.name.endsWith(".ts")) {
-        result.push(path);
-      }
-    }
-  };
-  walk(SOURCE_ROOT);
-  return result;
-}
-
 function withoutComments(source: string): string {
   return source
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/\/\/[^\n\r]*/g, "");
+}
+
+function sourceEntries(): [string, string][] {
+  return Object.entries(SOURCE_MODULES).filter(
+    ([path]) =>
+      !path.endsWith(".test.ts") && path !== "./trig.ts",
+  );
 }
 
 describe("deterministic math boundary", () => {
@@ -58,15 +60,9 @@ describe("deterministic math boundary", () => {
 
   it("has no direct Math calls in shipped physics source", () => {
     const violations: string[] = [];
-    for (const file of sourceFiles()) {
-      if (file === WRAPPER_FILE || file.endsWith(".test.ts")) {
-        continue;
-      }
-      const source = withoutComments(readFileSync(file, "utf8"));
-      for (const match of source.matchAll(FORBIDDEN_MATH)) {
-        violations.push(
-          `${relative(SOURCE_ROOT, file).split(sep).join("/")}: ${match[1]}`,
-        );
+    for (const [path, source] of sourceEntries()) {
+      for (const match of withoutComments(source).matchAll(FORBIDDEN_MATH)) {
+        violations.push(`${path}: ${match[1]}`);
       }
     }
     expect(violations).toEqual([]);
@@ -74,15 +70,9 @@ describe("deterministic math boundary", () => {
 
   it("does not read wall-clock time in shipped physics source", () => {
     const violations: string[] = [];
-    for (const file of sourceFiles()) {
-      if (file === WRAPPER_FILE || file.endsWith(".test.ts")) {
-        continue;
-      }
-      const source = withoutComments(readFileSync(file, "utf8"));
-      if (/Date\.now|new Date\(|performance\.now/.test(source)) {
-        violations.push(
-          relative(SOURCE_ROOT, file).split(sep).join("/"),
-        );
+    for (const [path, source] of sourceEntries()) {
+      if (/Date\.now|new Date\(|performance\.now/.test(withoutComments(source))) {
+        violations.push(path);
       }
     }
     expect(violations).toEqual([]);

@@ -87,6 +87,19 @@ describe("tire thermal model", () => {
     expect(first).toBeGreaterThan(220);
   });
 
+  it("accumulates meaningful wear over a race-length run", () => {
+    const state = stateAtAmbient();
+    for (let tick = 0; tick < 10 * 60 * 120; tick += 1) {
+      updateTireThermal(state, SPORT, 0.6, 1, 3_500, DT);
+    }
+    expect(state.wear01).toBeGreaterThan(0.05);
+    expect(state.wear01).toBeLessThan(1);
+    const worn = scalesFor(state);
+    state.wear01 = 0;
+    const clean = scalesFor(state);
+    expect(worn.lateral).toBeLessThan(clean.lateral);
+  });
+
   it("loses grip at full wear", () => {
     const state = stateAtAmbient();
     const clean = scalesFor(state);

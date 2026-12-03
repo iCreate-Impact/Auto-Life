@@ -18,8 +18,12 @@ const DEFAULT_SETUP = createDefaultSetup(CAR);
 type InputAtTick = (tick: number) => Partial<InputFrame>;
 type Metric = (simulation: RapierVehicleSimulation) => number;
 
+function cloneSetup(setup: CarSetup): CarSetup {
+  return JSON.parse(JSON.stringify(setup)) as CarSetup;
+}
+
 function variant(patch: Partial<CarSetup>): CarSetup {
-  return { ...structuredClone(DEFAULT_SETUP), ...patch };
+  return { ...cloneSetup(DEFAULT_SETUP), ...patch };
 }
 
 function tireVariant(
@@ -405,8 +409,6 @@ describe("setup effect harness", () => {
   }, 30_000);
 
   it("measures every setup field in a driving scenario", () => {
-    const report: string[] = [];
-    const ineffective: string[] = [];
     for (const testCase of cases) {
       const baseline = run(
         DEFAULT_SETUP,
@@ -421,19 +423,8 @@ describe("setup effect harness", () => {
         testCase.metric,
       );
       const delta = Math.abs(changed - baseline);
-      const passed = delta > testCase.threshold;
-      if (!passed) {
-        ineffective.push(testCase.name);
-      }
-      report.push(
-        `${testCase.name}: baseline=${baseline.toFixed(6)} ` +
-          `changed=${changed.toFixed(6)} delta=${delta.toFixed(6)} ` +
-          `threshold=${testCase.threshold}`,
-      );
+      // The assertion message names any field that has no measurable effect.
       expect(delta, testCase.name).toBeGreaterThan(testCase.threshold);
     }
-    // Printed so a reviewer can copy the measured table into the phase report.
-    console.log(`setup effect report\n${report.join("\n")}`);
-    expect(ineffective).toEqual([]);
   }, 120_000);
 });
