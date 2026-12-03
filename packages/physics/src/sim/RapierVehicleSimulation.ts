@@ -83,6 +83,11 @@ const AUTO_REVERSE_MOVED_SPEED_MS = 1.0;
 const TAU = Math.PI * 2;
 const AIR_DENSITY_KG_PER_M3 = 1.225;
 
+export interface RapierVehicleSimulationOptions {
+  /** Keep the Phase 0 debug obstacle blocks. Defaults to true. */
+  readonly includeWorldObstacles?: boolean;
+}
+
 interface WheelRuntime {
   readonly index: number;
   readonly axle: "front" | "rear";
@@ -178,6 +183,7 @@ export class RapierVehicleSimulation implements Simulation {
     car: CarDefinition = PROTOTYPE_CAR_DEFINITION,
     setup: CarSetup = createDefaultSetup(car),
     hooks: VehicleExtensionHooks = NOOP_VEHICLE_EXTENSION_HOOKS,
+    options: RapierVehicleSimulationOptions = {},
   ) {
     this.car = car;
     this.setup = validateCarSetup(car, setup);
@@ -199,7 +205,7 @@ export class RapierVehicleSimulation implements Simulation {
     this.world.timestep = SIM_DT_SECONDS;
     this.world.numSolverIterations = SOLVER_ITERATIONS;
 
-    this.createStaticWorld();
+    this.createStaticWorld(options.includeWorldObstacles ?? true);
     this.chassis = this.createChassis();
     this.wheels = car.wheels.map((wheel, index) =>
       createWheelRuntime(wheel, index, this.setup, this.tire, car),
@@ -423,7 +429,7 @@ export class RapierVehicleSimulation implements Simulation {
     this.world.free();
   }
 
-  private createStaticWorld(): void {
+  private createStaticWorld(includeObstacles: boolean): void {
     const ground = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.fixed().setTranslation(0, -0.5, 0),
     );
@@ -438,6 +444,9 @@ export class RapierVehicleSimulation implements Simulation {
       ground,
     );
 
+    if (!includeObstacles) {
+      return;
+    }
     for (const obstacle of WORLD_OBSTACLES) {
       const [halfWidth, halfHeight, halfDepth] = obstacle.halfExtentsM;
       const body = this.world.createRigidBody(

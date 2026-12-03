@@ -10,6 +10,10 @@ measurable effect turns the suite red. It does not whitelist or skip any
 dynamic setup field. `schemaVersion` and `carId` are identity fields and are
 not expected to change physics.
 
+The harness runs without the Phase 0 debug obstacle blocks so the aero scenario
+has a clear straight. The normal game simulation still creates those blocks
+until M2a replaces the placeholder world with the circuit.
+
 ## Scenarios
 
 | Name | Input | Metric |
@@ -31,31 +35,31 @@ the numbers as a regression reference.
 
 | Field | Scenario | Metric | Baseline | Changed | Delta |
 | --- | --- | --- | ---: | ---: | ---: |
-| `tire.compound` (sport -> street) | corner | yaw rate | 0.865983 | 0.607834 | 0.258149 |
-| `tire.pressureKPa.front` (220 -> 260) | corner | yaw rate | 0.865983 | 0.853441 | 0.012543 |
-| `tire.pressureKPa.rear` (210 -> 250) | corner | yaw rate | 0.865983 | 0.852381 | 0.013602 |
-| `tire.camberDeg.front` (-1.5 -> -3.5) | corner | yaw rate | 0.865983 | 0.911541 | 0.045558 |
-| `tire.camberDeg.rear` (-1.0 -> -3.0) | corner | yaw rate | 0.865983 | 0.756863 | 0.109120 |
-| `tire.toeDeg.front` (0.1 -> 0.5) | straight | speed m/s | 11.453748 | 11.449820 | 0.003928 |
-| `tire.toeDeg.rear` (0.1 -> 0.5) | straight | speed m/s | 11.453748 | 10.962932 | 0.490815 |
+| `tire.compound` (sport -> street) | corner | yaw rate | 0.865974 | 0.607801 | 0.258172 |
+| `tire.pressureKPa.front` (220 -> 260) | corner | yaw rate | 0.865974 | 0.853443 | 0.012531 |
+| `tire.pressureKPa.rear` (210 -> 250) | corner | yaw rate | 0.865974 | 0.852366 | 0.013607 |
+| `tire.camberDeg.front` (-1.5 -> -3.5) | corner | yaw rate | 0.865974 | 0.911542 | 0.045568 |
+| `tire.camberDeg.rear` (-1.0 -> -3.0) | corner | yaw rate | 0.865974 | 0.757167 | 0.108807 |
+| `tire.toeDeg.front` (0.1 -> 0.5) | straight | speed m/s | 11.451424 | 11.447330 | 0.004094 |
+| `tire.toeDeg.rear` (0.1 -> 0.5) | straight | speed m/s | 11.451424 | 10.962349 | 0.489075 |
 | `suspension.springRateNPerM.front` (39000 -> 25000) | settle | body height m | 0.542826 | 0.523201 | 0.019625 |
 | `suspension.springRateNPerM.rear` (39000 -> 25000) | settle | body height m | 0.542826 | 0.522809 | 0.020016 |
 | `suspension.damperCompressionNsPerM.front` (2600 -> 500) | damper | body height m | 0.543915 | 0.543638 | 0.000278 |
 | `suspension.damperCompressionNsPerM.rear` (2600 -> 500) | damper | body height m | 0.543915 | 0.540869 | 0.003046 |
-| `suspension.damperReboundNsPerM.front` (3400 -> 500) | brakeTurn | body height m | 0.541388 | 0.542675 | 0.001287 |
-| `suspension.damperReboundNsPerM.rear` (3400 -> 500) | brakeTurn | body height m | 0.541388 | 0.540817 | 0.000571 |
-| `suspension.antiRollBarNPerM.front` (0 -> 40000) | corner | yaw rate | 0.865983 | 0.776921 | 0.089063 |
-| `suspension.antiRollBarNPerM.rear` (0 -> 40000) | corner | yaw rate | 0.865983 | 0.965330 | 0.099347 |
+| `suspension.damperReboundNsPerM.front` (3400 -> 500) | brakeTurn | body height m | 0.541388 | 0.542675 | 0.001286 |
+| `suspension.damperReboundNsPerM.rear` (3400 -> 500) | brakeTurn | body height m | 0.541388 | 0.540818 | 0.000570 |
+| `suspension.antiRollBarNPerM.front` (0 -> 40000) | corner | yaw rate | 0.865974 | 0.776964 | 0.089010 |
+| `suspension.antiRollBarNPerM.rear` (0 -> 40000) | corner | yaw rate | 0.865974 | 0.965328 | 0.099355 |
 | `suspension.rideHeightM.front` (0 -> 0.06) | settle | body height m | 0.542826 | 0.572921 | 0.030095 |
 | `suspension.rideHeightM.rear` (0 -> 0.06) | settle | body height m | 0.542826 | 0.572301 | 0.029475 |
-| `brakes.biasFront` (0.62 -> 0.35) | brakeTurn | yaw rate | 0.108067 | 0.123748 | 0.015681 |
-| `drivetrain.differentialPreloadNm` (0 -> 1200) | corner | yaw rate | 0.865983 | 0.602039 | 0.263945 |
-| `drivetrain.differentialPowerRampDeg` (45 -> 5) | corner | yaw rate | 0.865983 | 0.791231 | 0.074753 |
-| `drivetrain.differentialCoastRampDeg` (30 -> 5) | coastTurn | yaw rate | 0.471486 | 0.465692 | 0.005794 |
-| `drivetrain.finalDrive` (3.7 -> 4.4) | straight | speed m/s | 11.453748 | 10.658998 | 0.794749 |
-| `drivetrain.gearRatios` (default -> [4.4, 2.6, 1.8, 1.3, 1.0, 0.85]) | straight | speed m/s | 11.453748 | 10.460827 | 0.992921 |
-| `aero.frontDownforceSetting` (0.3 -> 1.0) | highSpeed | front load N | 5280.043731 | 5231.283954 | 48.759776 |
-| `aero.rearDownforceSetting` (0.4 -> 1.0) | highSpeed | rear load N | 8201.851985 | 8397.447831 | 195.595846 |
+| `brakes.biasFront` (0.62 -> 0.35) | brakeTurn | yaw rate | 0.107972 | 0.123667 | 0.015696 |
+| `drivetrain.differentialPreloadNm` (0 -> 1200) | corner | yaw rate | 0.865974 | 0.577568 | 0.288406 |
+| `drivetrain.differentialPowerRampDeg` (45 -> 5) | corner | yaw rate | 0.865974 | 0.789320 | 0.076654 |
+| `drivetrain.differentialCoastRampDeg` (30 -> 5) | coastTurn | yaw rate | 0.471516 | 0.465698 | 0.005818 |
+| `drivetrain.finalDrive` (3.7 -> 4.4) | straight | speed m/s | 11.451424 | 10.656215 | 0.795209 |
+| `drivetrain.gearRatios` (default -> [4.4, 2.6, 1.8, 1.3, 1.0, 0.85]) | straight | speed m/s | 11.451424 | 10.458657 | 0.992767 |
+| `aero.frontDownforceSetting` (0.3 -> 1.0) | highSpeed | front load N | 5394.696180 | 5513.798692 | 119.102512 |
+| `aero.rearDownforceSetting` (0.4 -> 1.0) | highSpeed | rear load N | 7289.567248 | 7404.687499 | 115.120251 |
 
 ## Current gaps / notes
 

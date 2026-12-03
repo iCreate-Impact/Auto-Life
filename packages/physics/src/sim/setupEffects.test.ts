@@ -58,7 +58,12 @@ function run(
   inputAtTick: InputAtTick,
   metric: Metric,
 ): number {
-  const simulation = new RapierVehicleSimulation(CAR, setup);
+  const simulation = new RapierVehicleSimulation(
+    CAR,
+    setup,
+    undefined,
+    { includeWorldObstacles: false },
+  );
   try {
     for (let tick = 1; tick <= ticks; tick += 1) {
       simulation.setInput(
