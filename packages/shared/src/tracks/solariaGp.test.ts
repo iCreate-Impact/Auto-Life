@@ -55,4 +55,24 @@ describe("Solaria GP", () => {
       expect(section.mesh.indices.length).toBeGreaterThan(0);
     }
   });
+
+  it("follows the hillside with runoff instead of dropping to the slab", () => {
+    const mesh = buildTrackMesh(SOLARIA_GP);
+    expect(mesh.runoff.length).toBe(SOLARIA_GP.surfaces.length * 4);
+    const highest = mesh.samples.reduce((best, sample) =>
+      sample.positionM[1] > best.positionM[1] ? sample : best,
+    );
+    const elevated = mesh.runoff.filter(
+      (section) =>
+        section.sStartM <= highest.sM && section.sEndM >= highest.sM,
+    );
+    expect(elevated.length).toBe(4);
+    for (const section of elevated) {
+      const maxY = Math.max(
+        ...Array.from(section.mesh.positions)
+          .filter((_, index) => index % 3 === 1),
+      );
+      expect(maxY).toBeGreaterThan(highest.positionM[1] - 1);
+    }
+  });
 });

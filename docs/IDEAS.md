@@ -14,17 +14,17 @@ Out-of-scope items are recorded here instead of being half-implemented.
   limiter, but no pit-road visual/collider ribbon yet. Adding it should reuse
   the sampled-centreline offset helper from `trackMesh`, not a second hand-built
   road.
-- **Elevation-aware terrain.** The road is elevated up to about 22.5 m, while
-  the visual/physics ground is a flat slab below it. A later environment pass
-  should follow the track edge or add run-off terrain. The sampled collider road
-  is correct today; this is a presentation/off-track gap.
+- **Elevation-aware terrain.** The road is elevated up to about 22.5 m. Gravel
+  and grass runoff now follow the sampled road elevation for 10 m each side, but
+  terrain beyond that strip is still a flat fallback slab. A later environment
+  pass should extend the terrain or blend it into the runoff edge.
 
 ## Race rules follow-ups
 
-- **Cut detection refinement.** M2b flags a forward projection jump larger than
-  the car's plausible travel. A later pass can add gate-plane crossing checks
-  and a lateral corridor so a very short cut that stays under the jump threshold
-  is also rejected.
 - **Wall-contact invalidation.** `SessionRules.trackLimits.maxWallContactSeconds`
   is published, but the sim does not expose wall-contact duration yet. Wire it
   with the damage/contact milestone rather than inventing a collision flag.
+- **Gate-corridor validation at race pace.** The deterministic tests cover
+  skipped, out-of-order, and out-of-corridor gates, but there is no recorded
+  player lap that exercises every gate at speed. Re-check once a real replay
+  exists.

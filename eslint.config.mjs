@@ -122,6 +122,7 @@ const eslintConfig = defineConfig([
     "**/coverage/**",
     "**/node_modules/**",
     "**/.turbo/**",
+    "apps/web/public/basis/**",
     "next-env.d.ts",
   ]),
 ]);

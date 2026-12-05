@@ -1,10 +1,52 @@
 import { expect, test } from "@playwright/test";
 
+interface CarAssetInfo {
+  source: "glb" | "placeholder";
+  key: string | null;
+  lod: number | null;
+  buildId: string | null;
+  wheelNodes: string[];
+  wheelTranslations: Record<string, [number, number, number]>;
+  triangles: number | null;
+}
+
 interface RenderReadyInfo {
   backend: "webgpu" | "webgl2";
   mode: "worker" | "main";
   stateChannel: "shared" | "message";
   tier: string;
+  carAsset?: CarAssetInfo;
+}
+
+function expectLoadedKestrel(carAsset: CarAssetInfo | undefined): void {
+  expect(carAsset?.source).toBe("glb");
+  expect(carAsset?.key).toBe("kestrel-240-lod0");
+  expect(carAsset?.lod).toBe(0);
+  expect(carAsset?.buildId ?? "").toMatch(/^[0-9a-f]{16}$/);
+  expect(carAsset?.wheelNodes).toEqual([
+    "frontLeft",
+    "frontRight",
+    "rearLeft",
+    "rearRight",
+  ]);
+  expect(carAsset?.triangles ?? 0).toBeGreaterThan(0);
+
+  const expected: Record<string, [number, number, number]> = {
+    frontLeft: [0.82, -0.3, 1.28],
+    frontRight: [-0.82, -0.3, 1.28],
+    rearLeft: [0.82, -0.3, -1.3],
+    rearRight: [-0.82, -0.3, -1.3],
+  };
+  for (const [wheelId, expectedTranslation] of Object.entries(expected)) {
+    const actual = carAsset?.wheelTranslations[wheelId];
+    expect(actual).toBeDefined();
+    if (!actual) {
+      continue;
+    }
+    expect(actual[0]).toBeCloseTo(expectedTranslation[0], 5);
+    expect(actual[1]).toBeCloseTo(expectedTranslation[1], 5);
+    expect(actual[2]).toBeCloseTo(expectedTranslation[2], 5);
+  }
 }
 
 interface DebugApi {
@@ -50,6 +92,7 @@ test("boots the main-thread renderer over the message state channel", async ({
   expect(ready?.mode).toBe("main");
   expect(ready?.stateChannel).toBe("message");
   expect(ready?.backend).toBe("webgl2");
+  expectLoadedKestrel(ready?.carAsset);
 
   await page.waitForFunction(
     () =>
@@ -76,5 +119,65 @@ test("boots the main-thread renderer over the message state channel", async ({
   expect(session?.currentLapNumber).toBe(1);
   expect(session?.currentLapTimeSeconds).toBeGreaterThanOrEqual(0);
 
+  expect(pageErrors).toEqual([]);
+});
+
+test("boots the main-thread renderer on WebGPU when available", async ({
+  page,
+}) => {
+  await page.goto("about:blank");
+  const hasWebGpu = await page.evaluate(() => Boolean(navigator.gpu));
+  test.skip(!hasWebGpu, "WebGPU is not exposed by this Chromium build.");
+
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => {
+    pageErrors.push(error.message);
+  });
+
+  await page.goto(
+    "/play?render=main&state=messages&backend=webgpu&tier=low",
+  );
+  await page.waitForFunction(
+    () => window.__AUTO_LIFE_DEBUG__?.getReadyInfo() != null,
+    undefined,
+    { timeout: 60_000 },
+  );
+
+  const ready = await page.evaluate(
+    () => window.__AUTO_LIFE_DEBUG__?.getReadyInfo() ?? null,
+  );
+  expect(ready?.backend).toBe("webgpu");
+  expect(ready?.mode).toBe("main");
+  expect(ready?.stateChannel).toBe("message");
+  expectLoadedKestrel(ready?.carAsset);
+  expect(pageErrors).toEqual([]);
+});
+
+test("boots the worker renderer with the Kestrel GLB", async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => {
+    pageErrors.push(error.message);
+  });
+
+  await page.goto("/play?backend=webgl2&tier=low");
+  await page.waitForFunction(
+    () => window.__AUTO_LIFE_DEBUG__?.getReadyInfo() != null,
+    undefined,
+    { timeout: 60_000 },
+  );
+
+  const ready = await page.evaluate(
+    () => window.__AUTO_LIFE_DEBUG__?.getReadyInfo() ?? null,
+  );
+  expect(ready?.mode).toBe("worker");
+  expect(ready?.backend).toBe("webgl2");
+  expectLoadedKestrel(ready?.carAsset);
+
+  await page.waitForFunction(
+    () =>
+      (window.__AUTO_LIFE_DEBUG__?.getSimSnapshot()?.tick ?? 0) > 20,
+    undefined,
+    { timeout: 30_000 },
+  );
   expect(pageErrors).toEqual([]);
 });

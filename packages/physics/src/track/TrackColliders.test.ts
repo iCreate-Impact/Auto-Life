@@ -1,6 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-deterministic-compat";
 import {
   PLACEHOLDER_TRACK,
+  SOLARIA_GP,
   buildTrackMesh,
   createDefaultSetup,
   createSimTelemetry,
@@ -67,6 +68,52 @@ describe("track colliders", () => {
     world.free();
   });
 
+  it("supports elevation-aware runoff and a bounds-sized fallback", () => {
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    const { surfaceByColliderHandle } = createTrackColliders(world, SOLARIA_GP);
+    world.step();
+    const mesh = buildTrackMesh(SOLARIA_GP);
+    const highest = mesh.samples.reduce((best, sample) =>
+      sample.positionM[1] > best.positionM[1] ? sample : best,
+    );
+
+    let foundElevatedGrass = false;
+    for (const section of mesh.runoff) {
+      if (section.surface !== "grass") {
+        continue;
+      }
+      const positions = section.mesh.positions;
+      for (let index = 0; index < positions.length; index += 3) {
+        const y = positions[index + 1] ?? 0;
+        if (y < highest.positionM[1] - 2) {
+          continue;
+        }
+        const hit = castHit(world, surfaceByColliderHandle, [
+          positions[index] ?? 0,
+          y + 3,
+          positions[index + 2] ?? 0,
+        ]);
+        if (
+          hit?.surface === "grass" &&
+          hit.pointY > highest.positionM[1] - 2
+        ) {
+          foundElevatedGrass = true;
+          break;
+        }
+      }
+      if (foundElevatedGrass) {
+        break;
+      }
+    }
+    expect(foundElevatedGrass).toBe(true);
+
+    // The west end of Solaria GP is outside the old 2 km origin-centred slab.
+    expect(castSurface(world, surfaceByColliderHandle, [-1400, 2, 0])).toBe(
+      "grass",
+    );
+    world.free();
+  });
+
   it("keeps the car supported on the sampled track", () => {
     const sim = new RapierVehicleSimulation(CAR, SETUP, undefined, {
       includeWorldObstacles: false,
@@ -110,6 +157,14 @@ function castSurface(
   surfaces: ReadonlyMap<number, TrackSurfaceKind>,
   origin: readonly [number, number, number],
 ): TrackSurfaceKind | null {
+  return castHit(world, surfaces, origin)?.surface ?? null;
+}
+
+function castHit(
+  world: RAPIER.World,
+  surfaces: ReadonlyMap<number, TrackSurfaceKind>,
+  origin: readonly [number, number, number],
+): { surface: TrackSurfaceKind; pointY: number } | null {
   const ray = new RAPIER.Ray(
     { x: origin[0], y: origin[1], z: origin[2] },
     { x: 0, y: -1, z: 0 },
@@ -118,5 +173,10 @@ function castSurface(
   if (!hit) {
     return null;
   }
-  return surfaces.get(hit.collider.handle) ?? null;
+  const surface = surfaces.get(hit.collider.handle);
+  if (!surface) {
+    return null;
+  }
+  const point = ray.pointAt(hit.timeOfImpact);
+  return { surface, pointY: point.y };
 }

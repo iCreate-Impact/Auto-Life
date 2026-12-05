@@ -195,12 +195,15 @@ warnings.
    `${baseUrl}${asset.url}`.
 2. `buildId` is an identity, not an integrity signature. If integrity matters,
    verify `bytes` and `sha256` separately.
-3. Load `EXT_meshopt_compression` and `KHR_texture_basisu` on both backends.
-4. Use `meta.wheelNodes` to find the four wheel nodes. B's GLB node names are
-   exactly the four ids; A should confirm this against the loader (R13).
+3. Load `EXT_meshopt_compression` and `KHR_texture_basisu`. WebGL2 is verified
+   in the main-thread and worker boot tests; WebGPU remains open (R1).
+4. Use `meta.wheelNodes` to find the four wheel nodes. The loader resolves the
+   map rather than assuming node names (R13); the Kestrel uses the ids for both.
 5. Treat `meta` as additive, but A's validator currently keeps only its
    accepted fields. Do not rely on width/height/channel fields.
 6. Use `meta.paintMaterial` and `meta.liveryMaterial`; do not infer names from
    meshes.
 
-C1 writes an empty manifest so A can validate the envelope before C2.
+C2 writes the three Kestrel LODs and the `kestrel-240` car zone. The manifest
+still validates as an empty envelope for bootstrap; the runtime falls back to
+the procedural placeholder when no car entry is present.
