@@ -75,14 +75,21 @@ deterministic: it consumes `RaceVehicleSample` ticks and simulation time, never
 Implemented:
 
 - Lap timing, three sector splits, current sector time, completed-lap summaries,
-  best valid lap and session-time/distance accumulation.
+  best valid lap and session-time/distance accumulation. Gate crossings are
+  interpolated within the fixed tick, so sector sums equal the lap time exactly
+  instead of inheriting tick-boundary error.
 - Track limits where a lap is invalidated only when **all four** wheels are off
   the road/kerb for longer than `maxOffTrackSeconds` (0.25 s in the worker).
 - Wrong-way detection after 3 s above 3 m/s against the centreline tangent.
-- Cut detection: a forward centreline-projection jump larger than
-  `max(4 m, speed × dt × 4 + 2 m)` adds the `shortcut` reason.
+- Cut detection: ordered gate crossings are checked every tick. Skipping an
+  expected gate, crossing gates out of order, or crossing outside the gate
+  lateral corridor (`gate.widthM / 2 + 0.5 m`) adds the `shortcut` reason. The
+  old plausible-travel jump check remains as a second guard.
 - Pit detection by `s` range and lateral offset, 2 km/h overspeed grace for
-  0.5 s, and a `pitLane` invalid reason.
+  0.5 s, and a `pitLane` invalid reason. Pit-lane entry/exit also marks the
+  relevant lap as `inLap`/`outLap`.
+- `isLapRecordEligible()` gates best-lap/PB-style use; pit-lane, in-lap and
+  out-lap laps remain timed but cannot become the session best.
 - Pit limiter helper in `packages/shared/src/pitLimiter.ts`; it clamps throttle
   and adds brake above the Solaria 60 km/h limit.
 - Session FSM: `loading`, `countdown`, `running`, `paused`, `finished`; pause
@@ -90,6 +97,8 @@ Implemented:
   on the crossing.
 - Reusable `TrackProjector` for nearest-centreline `s`/lateral projection and
   seam-safe forward distance.
+- `RACE_RULES` centralizes the deterministic gate corridor, progress-jump,
+  wrong-way, and pit-speed grace thresholds shared with a future server.
 
 Worker integration:
 
@@ -115,14 +124,15 @@ Run on the M2b tree:
 | --- | --- |
 | `pnpm typecheck` | Passed; 4/4 package tasks successful |
 | `pnpm lint` | Passed with no output |
-| `pnpm test` | Passed; 31 files, 131 tests |
-| `pnpm test:e2e` | Passed; 1 Chromium WebGL2 smoke |
+| `pnpm test` | Passed; 31 files, 134 tests |
+| `pnpm test:e2e` | Passed; 1 Chromium WebGL2 smoke, WebGPU smoke skipped because `navigator.gpu` is unavailable |
 | `pnpm build` | Passed; Next.js static build completed |
 | `pnpm --filter @auto-life/assets assets:validate` | Passed, but 0 assets; warns the manifest is empty |
 
-The E2E smoke now also waits for `getSession()?.phase === "running"` and checks
-lap number 1. It remains a WebGL2/main-thread/message-channel boot test. Solaria
-has not had a separate WebGPU run yet.
+The E2E smoke waits for `getSession()?.phase === "running"` and checks lap
+number 1. It remains a WebGL2/main-thread/message-channel boot test. A second
+smoke requests `backend=webgpu` and skips when `navigator.gpu` is unavailable.
+Solaria has not had a real WebGPU run on this machine.
 
 ## Asset manifest and Kestrel loader
 
@@ -163,12 +173,14 @@ prerequisites; A then adds the transcoder/loader and runs the two-backend spike.
 - Kestrel loader spike blocked as above.
 - The pit lane is data plus timing/limiter behavior, not a separate visual road
   or collider ribbon. Driving the lane uses the low-grip ground slab today.
-- The visual/physics ground is flat while the road climbs to about 22.5 m.
-  Elevation-aware terrain is deferred; see [`IDEAS.md`](./IDEAS.md).
+- The outer visual/physics ground is flat while the road climbs to about 22.5 m.
+  Gravel and grass runoff now follow the sampled road elevation, but terrain
+  beyond the 10 m runoff strip remains a flat fallback slab; see
+  [`IDEAS.md`](./IDEAS.md).
 - Wall-contact invalidation is not wired; `maxWallContactSeconds` is published
   but unused.
-- Cut detection is a plausible-travel jump threshold, not a full gate/lateral
-  corridor check.
+- Gate-corridor cut detection is implemented, but there is still no recorded
+  player lap that exercises every gate at race pace.
 - `aero.groundEffect` is authored but still unused. It is explicitly deferred to
   M4 for measurement rather than silently enabled; see
   [`IDEAS.md`](./IDEAS.md) and [`FEEL_TUNING.md`](./FEEL_TUNING.md).

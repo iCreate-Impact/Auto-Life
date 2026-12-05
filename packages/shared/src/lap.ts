@@ -7,6 +7,8 @@ export type LapInvalidReason =
   | "wallContact"
   | "carContact"
   | "pitLane"
+  | "inLap"
+  | "outLap"
   | "wrongWay"
   | "reset"
   | "shortcut"

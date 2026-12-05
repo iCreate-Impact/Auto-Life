@@ -27,16 +27,32 @@ export interface TrackMeshSection {
   readonly mesh: TrackMeshData;
 }
 
+export interface TrackRunoffSection extends TrackMeshSection {
+  readonly side: TrackSide;
+  readonly sStartM: number;
+  readonly sEndM: number;
+}
+
 export interface TrackMeshSet {
   readonly lengthM: number;
   readonly road: readonly TrackMeshSection[];
   readonly kerbs: readonly TrackMeshSection[];
   readonly walls: readonly TrackMeshSection[];
+  /**
+   * Gravel shoulder plus grass runoff on both sides of every road surface
+   * zone. The strip follows the same sampled frame and elevation as the road,
+   * so running wide on the hillside does not fall through to the flat slab.
+   */
+  readonly runoff: readonly TrackRunoffSection[];
   readonly samples: readonly TrackSample[];
 }
 
 const ROAD_TEXTURE_METERS = 8;
 const KERB_TEXTURE_METERS = 2;
+const RUNOFF_TEXTURE_METERS = 4;
+const RUNOFF_SHOULDER_WIDTH_M = 2;
+const RUNOFF_GRASS_WIDTH_M = 8;
+const RUNOFF_EDGE_DROP_M = 0.02;
 const UP: Vec3 = [0, 1, 0];
 
 interface MutableMesh {
@@ -99,6 +115,57 @@ function addRoad(mesh: MutableMesh, samples: readonly TrackSample[]): void {
     const nextRight = left + 3;
     mesh.indices.push(left, nextLeft, right);
     mesh.indices.push(right, nextLeft, nextRight);
+  }
+}
+
+function addRunoff(
+  mesh: MutableMesh,
+  samples: readonly TrackSample[],
+  side: TrackSide,
+  innerOffsetM: number,
+  outerOffsetM: number,
+): void {
+  const sign = trackSideSign(side);
+  for (const sample of samples) {
+    const frame = frameAt(sample);
+    const halfWidth = sample.widthM * 0.5;
+    const innerBase = add(
+      sample.positionM,
+      scale(frame.left, sign * (halfWidth + innerOffsetM)),
+    );
+    const outerBase = add(
+      sample.positionM,
+      scale(frame.left, sign * (halfWidth + outerOffsetM)),
+    );
+    // Drop the whole strip slightly below the road edge. The inner lip then
+    // reads as a shoulder instead of z-fighting with the asphalt.
+    const inner: Vec3 = [
+      innerBase[0],
+      innerBase[1] - RUNOFF_EDGE_DROP_M,
+      innerBase[2],
+    ];
+    const outer: Vec3 = [
+      outerBase[0],
+      outerBase[1] - RUNOFF_EDGE_DROP_M,
+      outerBase[2],
+    ];
+    mesh.positions.push(...inner, ...outer);
+    const v = sample.sM / RUNOFF_TEXTURE_METERS;
+    mesh.uvs.push(0, v, 1, v);
+  }
+
+  for (let row = 0; row < samples.length - 1; row += 1) {
+    const inner = row * 2;
+    const outer = inner + 1;
+    const nextInner = inner + 2;
+    const nextOuter = inner + 3;
+    if (side === "left") {
+      mesh.indices.push(inner, nextInner, outer);
+      mesh.indices.push(outer, nextInner, nextOuter);
+    } else {
+      mesh.indices.push(inner, outer, nextInner);
+      mesh.indices.push(outer, nextOuter, nextInner);
+    }
   }
 }
 
@@ -198,8 +265,55 @@ function addWall(
 export function buildTrackMesh(track: TrackDefinition): TrackMeshSet {
   const sampling = sampleTrackSpline(track.spline, track.closed);
   const samples = sampling.samples;
-  const road = createMutableMesh();
-  addRoad(road, samples);
+
+  // Keep one collider section per authored surface zone. Rapier can then
+  // report the exact surface under each wheel without a second spatial query.
+  const road: TrackMeshSection[] = [];
+  const runoff: TrackRunoffSection[] = [];
+  for (const zone of track.surfaces) {
+    const rows = samplesForRange(samples, zone.sStartM, zone.sEndM);
+    if (rows.length < 2) {
+      continue;
+    }
+
+    const roadMesh = createMutableMesh();
+    addRoad(roadMesh, rows);
+    road.push({ surface: zone.surface, mesh: toMeshData(roadMesh) });
+
+    for (const side of ["left", "right"] as const) {
+      const shoulder = createMutableMesh();
+      addRunoff(
+        shoulder,
+        rows,
+        side,
+        0,
+        RUNOFF_SHOULDER_WIDTH_M,
+      );
+      runoff.push({
+        surface: "gravel",
+        side,
+        sStartM: zone.sStartM,
+        sEndM: zone.sEndM,
+        mesh: toMeshData(shoulder),
+      });
+
+      const grass = createMutableMesh();
+      addRunoff(
+        grass,
+        rows,
+        side,
+        RUNOFF_SHOULDER_WIDTH_M,
+        RUNOFF_SHOULDER_WIDTH_M + RUNOFF_GRASS_WIDTH_M,
+      );
+      runoff.push({
+        surface: "grass",
+        side,
+        sStartM: zone.sStartM,
+        sEndM: zone.sEndM,
+        mesh: toMeshData(grass),
+      });
+    }
+  }
 
   const kerbs = createMutableMesh();
   for (const kerb of track.kerbs) {
@@ -214,7 +328,8 @@ export function buildTrackMesh(track: TrackDefinition): TrackMeshSet {
   return {
     lengthM: sampling.lengthM,
     samples,
-    road: [{ surface: "asphalt", mesh: toMeshData(road) }],
+    road,
+    runoff,
     kerbs: [
       {
         surface: "kerb",
@@ -230,6 +345,67 @@ export function buildTrackMesh(track: TrackDefinition): TrackMeshSet {
   };
 }
 
+function samplesForRange(
+  samples: readonly TrackSample[],
+  startS: number,
+  endS: number,
+): TrackSample[] {
+  const first = samples[0];
+  const last = samples[samples.length - 1];
+  if (!first || !last || endS <= startS) {
+    return [];
+  }
+  if (startS <= first.sM + 1e-6 && endS >= last.sM - 1e-6) {
+    return [...samples];
+  }
+
+  const rows: TrackSample[] = [];
+  rows.push(
+    startS <= first.sM + 1e-6
+      ? first
+      : interpolateSampleAt(samples, startS),
+  );
+  for (const sample of samples) {
+    if (sample.sM > startS + 1e-6 && sample.sM < endS - 1e-6) {
+      rows.push(sample);
+    }
+  }
+  if (endS < last.sM - 1e-6) {
+    rows.push(interpolateSampleAt(samples, endS));
+  } else if (last.sM > (rows[rows.length - 1]?.sM ?? -Infinity) + 1e-6) {
+    rows.push(last);
+  }
+  return rows;
+}
+
+function interpolateSampleAt(
+  samples: readonly TrackSample[],
+  sM: number,
+): TrackSample {
+  let afterIndex = samples.findIndex((sample) => sample.sM >= sM);
+  if (afterIndex < 0) {
+    afterIndex = samples.length - 1;
+  }
+  const after = samples[afterIndex] ?? samples[samples.length - 1];
+  const before = samples[Math.max(0, afterIndex - 1)] ?? after;
+  if (!after || !before) {
+    throw new Error("trackMesh: cannot interpolate an empty sample set.");
+  }
+  const span = after.sM - before.sM;
+  const fraction = span > 1e-9 ? (sM - before.sM) / span : 0;
+  return {
+    sM,
+    positionM: lerpVec3(before.positionM, after.positionM, fraction),
+    tangentM: normalize(
+      lerpVec3(before.tangentM, after.tangentM, fraction),
+    ),
+    widthM: before.widthM + (after.widthM - before.widthM) * fraction,
+    bankingRad:
+      before.bankingRad +
+      (after.bankingRad - before.bankingRad) * fraction,
+  };
+}
+
 export function trackSideSign(side: TrackSide): number {
   return side === "left" ? 1 : -1;
 }
@@ -240,6 +416,14 @@ function add(a: Vec3, b: Vec3): Vec3 {
 
 function scale(value: Vec3, scalar: number): Vec3 {
   return [value[0] * scalar, value[1] * scalar, value[2] * scalar];
+}
+
+function lerpVec3(a: Vec3, b: Vec3, fraction: number): Vec3 {
+  return [
+    a[0] + (b[0] - a[0]) * fraction,
+    a[1] + (b[1] - a[1]) * fraction,
+    a[2] + (b[2] - a[2]) * fraction,
+  ];
 }
 
 function cross(a: Vec3, b: Vec3): Vec3 {

@@ -98,7 +98,11 @@ export class GameClient {
     const tier = isQualityTier(requestedTier)
       ? requestedTier
       : detectInitialQualityTier();
-    const backend = params.get("backend") === "webgl2" ? "webgl2" : "auto";
+    const requestedBackend = params.get("backend");
+    const backend =
+      requestedBackend === "webgl2" || requestedBackend === "webgpu"
+        ? requestedBackend
+        : "auto";
     const forceMain = params.get("render") === "main";
     const startInHood = params.get("camera") === "hood";
     const forceMessageState = params.get("state") === "messages";

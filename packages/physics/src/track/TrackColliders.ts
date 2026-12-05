@@ -12,7 +12,8 @@ export interface TrackColliderSet {
 }
 
 const TRIMESH_FLAGS = RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES;
-const GRASS_SIZE_M = 2_000;
+const MIN_GRASS_SIZE_M = 2_000;
+const GRASS_MARGIN_M = 400;
 const GRASS_TOP_Y_M = -0.12;
 const GRASS_HALF_THICKNESS_M = 0.5;
 const WALL_THICKNESS_M = 0.2;
@@ -20,11 +21,13 @@ const WALL_THICKNESS_M = 0.2;
 /**
  * Creates the static circuit colliders used by the vehicle simulation.
  *
- * The road is one trimesh with Rapier's internal-edge fix enabled. Kerbs are a
- * separate trimesh so the wheel ray can identify them; walls are a chain of
+ * The road is split into one trimesh per authored surface zone, with Rapier's
+ * internal-edge fix enabled. Kerbs and runoff strips are separate trimeshes so
+ * the wheel ray can identify the exact surface under it. Walls are a chain of
  * fixed cuboids rather than a thin trimesh, which is more robust for a fast car
- * hitting a barrier. A large grass slab sits just below the road so running
- * wide has a defined, lower-grip surface instead of an infinite void.
+ * hitting a barrier. A bounds-sized grass slab sits just below the track as a
+ * fallback, but the elevation-aware runoff is what a car actually drives on
+ * when it runs wide on a hillside.
  */
 export function createTrackColliders(
   world: RAPIER.World,
@@ -66,18 +69,49 @@ export function createTrackColliders(
     surfaceByColliderHandle.set(collider.handle, section.surface);
   }
 
+  const runoffBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+  for (const section of mesh.runoff) {
+    if (section.mesh.indices.length === 0) {
+      continue;
+    }
+    const collider = world.createCollider(
+      RAPIER.ColliderDesc.trimesh(
+        section.mesh.positions,
+        section.mesh.indices,
+        TRIMESH_FLAGS,
+      )
+        .setFriction(section.surface === "gravel" ? 0.65 : 0.55)
+        .setRestitution(0),
+      runoffBody,
+    );
+    surfaceByColliderHandle.set(collider.handle, section.surface);
+  }
+
+  // Keep a large fallback slab centred on the authored bounds. The old
+  // origin-centred slab left the west end of Solaria GP over a void.
+  const bounds = track.boundsM;
+  const centreX = (bounds.min[0] + bounds.max[0]) * 0.5;
+  const centreZ = (bounds.min[2] + bounds.max[2]) * 0.5;
+  const sizeX = Math.max(
+    MIN_GRASS_SIZE_M,
+    bounds.max[0] - bounds.min[0] + GRASS_MARGIN_M * 2,
+  );
+  const sizeZ = Math.max(
+    MIN_GRASS_SIZE_M,
+    bounds.max[2] - bounds.min[2] + GRASS_MARGIN_M * 2,
+  );
   const grassBody = world.createRigidBody(
     RAPIER.RigidBodyDesc.fixed().setTranslation(
-      0,
+      centreX,
       GRASS_TOP_Y_M - GRASS_HALF_THICKNESS_M,
-      0,
+      centreZ,
     ),
   );
   const grass = world.createCollider(
     RAPIER.ColliderDesc.cuboid(
-      GRASS_SIZE_M / 2,
+      sizeX / 2,
       GRASS_HALF_THICKNESS_M,
-      GRASS_SIZE_M / 2,
+      sizeZ / 2,
     )
       .setFriction(0.55)
       .setRestitution(0),

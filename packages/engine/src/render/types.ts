@@ -5,7 +5,7 @@ import type {
 
 export type RenderBackend = "webgpu" | "webgl2";
 export type RenderMode = "worker" | "main";
-export type BackendPreference = "auto" | "webgl2";
+export type BackendPreference = "auto" | "webgl2" | "webgpu";
 export type CameraMode = "chase" | "hood";
 
 export interface QualitySettings {

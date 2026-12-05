@@ -78,3 +78,33 @@ test("boots the main-thread renderer over the message state channel", async ({
 
   expect(pageErrors).toEqual([]);
 });
+
+test("boots the main-thread renderer on WebGPU when available", async ({
+  page,
+}) => {
+  await page.goto("about:blank");
+  const hasWebGpu = await page.evaluate(() => Boolean(navigator.gpu));
+  test.skip(!hasWebGpu, "WebGPU is not exposed by this Chromium build.");
+
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => {
+    pageErrors.push(error.message);
+  });
+
+  await page.goto(
+    "/play?render=main&state=messages&backend=webgpu&tier=low",
+  );
+  await page.waitForFunction(
+    () => window.__AUTO_LIFE_DEBUG__?.getReadyInfo() != null,
+    undefined,
+    { timeout: 60_000 },
+  );
+
+  const ready = await page.evaluate(
+    () => window.__AUTO_LIFE_DEBUG__?.getReadyInfo() ?? null,
+  );
+  expect(ready?.backend).toBe("webgpu");
+  expect(ready?.mode).toBe("main");
+  expect(ready?.stateChannel).toBe("message");
+  expect(pageErrors).toEqual([]);
+});
