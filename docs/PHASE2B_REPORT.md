@@ -44,10 +44,11 @@ one-third and two-thirds of the lap. The 14-corner count is the marked/named
 layout count, not every small radius change produced by the spline.
 
 The wet-asphalt zone covers 58–62% of the lap (about `2644.81` to `2827.22 m`).
-The right-side pit lane has a 60 km/h limit, a 10 m width and a centreline offset
-of 20 m. Its seven boxes run along the final straight with offsets consistent
-with the right-side lane. Entry is near the end of the lap; exit is after the
-start/finish line, so a lap can finish while the limiter is active.
+The right-side pit lane has a 60 km/h limit, a 10 m width and a centreline 20 m
+right of the racing line. Its seven boxes run along the final straight with
+offsets consistent with the right-side lane. Entry is near the end of the lap;
+exit is after the start/finish line, so a lap can finish while the limiter is
+active.
 
 ## Surface-zone colliders
 
