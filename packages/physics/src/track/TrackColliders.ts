@@ -12,8 +12,7 @@ export interface TrackColliderSet {
 }
 
 const TRIMESH_FLAGS = RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES;
-const MIN_GRASS_SIZE_M = 2_000;
-const GRASS_MARGIN_M = 400;
+const GRASS_SIZE_M = 2_000;
 const GRASS_TOP_Y_M = -0.12;
 const GRASS_HALF_THICKNESS_M = 0.5;
 const WALL_THICKNESS_M = 0.2;
@@ -21,12 +20,11 @@ const WALL_THICKNESS_M = 0.2;
 /**
  * Creates the static circuit colliders used by the vehicle simulation.
  *
- * Each authored surface zone is its own trimesh with Rapier's internal-edge fix
- * enabled, so the wheel ray resolves the exact zone under the tire. Kerbs are a
- * separate trimesh; walls are a chain of fixed cuboids rather than a thin
- * trimesh, which is more robust for a fast car hitting a barrier. A grass slab
- * sized to the track bounds sits just below the road so running wide has a
- * defined, lower-grip surface instead of an infinite void.
+ * The road is one trimesh with Rapier's internal-edge fix enabled. Kerbs are a
+ * separate trimesh so the wheel ray can identify them; walls are a chain of
+ * fixed cuboids rather than a thin trimesh, which is more robust for a fast car
+ * hitting a barrier. A large grass slab sits just below the road so running
+ * wide has a defined, lower-grip surface instead of an infinite void.
  */
 export function createTrackColliders(
   world: RAPIER.World,
@@ -68,27 +66,18 @@ export function createTrackColliders(
     surfaceByColliderHandle.set(collider.handle, section.surface);
   }
 
-  const centerX = (track.boundsM.min[0] + track.boundsM.max[0]) * 0.5;
-  const centerZ = (track.boundsM.min[2] + track.boundsM.max[2]) * 0.5;
-  const spanX = track.boundsM.max[0] - track.boundsM.min[0];
-  const spanZ = track.boundsM.max[2] - track.boundsM.min[2];
-  const grassSizeM = Math.max(
-    MIN_GRASS_SIZE_M,
-    spanX + GRASS_MARGIN_M * 2,
-    spanZ + GRASS_MARGIN_M * 2,
-  );
   const grassBody = world.createRigidBody(
     RAPIER.RigidBodyDesc.fixed().setTranslation(
-      centerX,
+      0,
       GRASS_TOP_Y_M - GRASS_HALF_THICKNESS_M,
-      centerZ,
+      0,
     ),
   );
   const grass = world.createCollider(
     RAPIER.ColliderDesc.cuboid(
-      grassSizeM / 2,
+      GRASS_SIZE_M / 2,
       GRASS_HALF_THICKNESS_M,
-      grassSizeM / 2,
+      GRASS_SIZE_M / 2,
     )
       .setFriction(0.55)
       .setRestitution(0),

@@ -9,29 +9,16 @@ grip; every `CarSetup` field is applied and measured; replay records the
 effective setup; determinism guards cover the non-trig math family; and the
 Chromium-only Playwright boot smoke passes with `render=main&state=messages`.
 
-M2a is signed off and committed on `phase1-core` as `2b9e77e`: the `test-loop`
-placeholder circuit, shared road/kerb/wall mesh, sampled-track Rapier colliders,
-surface grip/rolling mapping, renderer track, replay-track wiring and telemetry
-v4 surface field. See [`PHASE2A_REPORT.md`](../PHASE2A_REPORT.md) and
-[`FEEL_TUNING.md`](../FEEL_TUNING.md). B's `08d356e` was already an ancestor, so
-the requested merge reported `Already up to date.` with no conflicts. The M2a
-push was rejected with HTTP 403 (`Permission to
-iCreate-Impact/Auto-Life.git denied to FrivolityIguess`); `origin/phase1-core`
-is still at `6c72e5d`, and A did not work around the permission error.
-
-M2b is implemented on the same branch as code commit `e537262`: Solaria GP is
-now the default circuit, the placeholder remains the `test-loop` fixture,
-authored surface zones become separate colliders, and a deterministic
-race-session engine covers lap/sector timing, all-four-wheels-off limits, cut
-detection, the pit limiter and the session state machine. See
-[`PHASE2B_REPORT.md`](../PHASE2B_REPORT.md). M2b is stopped for review and has
-not been pushed.
+M2a is implemented and stopped for review: the `test-loop` placeholder circuit,
+shared road/kerb/wall mesh, sampled-track Rapier colliders, surface grip/rolling
+mapping, renderer track, replay-track wiring and telemetry v4 surface field are
+in the working tree. See [`PHASE2A_REPORT.md`](../PHASE2A_REPORT.md) and
+[`FEEL_TUNING.md`](../FEEL_TUNING.md). The work is not committed yet.
 
 The Kestrel loader spike is still blocked: `apps/web/public/assets/manifest.json`
-is empty and this checkout contains no GLB, KTX2, image or audio assets. B's
-`08d356e` is already an ancestor of the M2a branch point, so merging it does not
-populate the manifest. A fetched `origin` and found no branch or commit with a
-Kestrel asset.
+is empty and this checkout contains no GLB, KTX2, image or audio assets. A
+fetched `origin` and found no B merge after `353e67e`; local `main` and
+`origin/main` are identical.
 
 ## Files in the handoff
 
@@ -53,7 +40,7 @@ Shared schemas and validators:
 - `packages/shared/src/simReplay.ts` — replay v3
 - `packages/shared/src/index.ts` — public exports
 
-M2a additions (committed in `2b9e77e`):
+M2a additions on the working tree:
 
 - `packages/shared/src/tracks/placeholderTrack.ts` — `test-loop` v1, 558.130685 m
 - `packages/shared/src/trackMesh.ts` — pure road/kerb/wall mesh builder
@@ -65,28 +52,6 @@ M2a additions (committed in `2b9e77e`):
 - `packages/physics/src/sim/stintBenchmark.test.ts` — cold/warm/worn ten-lap benchmark
 - `docs/FEEL_TUNING.md` — tunable ranges and stint data
 - `docs/PHASE2A_REPORT.md` — M2a validation and known gaps
-
-M2b additions:
-
-- `packages/shared/src/tracks/solariaGp.ts` — authored 4.56 km circuit with
-  three sectors, elevation, banking, kerbs, walls, wet asphalt and a right-side
-  pit lane with seven boxes
-- `packages/shared/src/raceSession.ts` — deterministic lap/sector timing, track
-  limits, cut detection, pit limiter state and session FSM
-- `packages/shared/src/trackProjection.ts` — nearest-centreline projection and
-  forward seam distance
-- `packages/shared/src/pitLimiter.ts` — throttle/brake limiter aid
-- `packages/shared/src/session.ts` — pit/limit fields added to the existing
-  snapshot without changing the envelope version
-- `packages/physics/src/sim/RapierVehicleSimulation.ts` — allocation-free
-  `writeRaceSample`
-- `packages/physics/src/track/TrackColliders.ts` — one collider per surface zone
-  and bounds-sized grass slab
-- `apps/web/src/workers/simRuntime.ts` — Solaria worker default, session step,
-  pit limiter and `sim/session` publication
-- `apps/web/src/game/*`, `apps/web/src/components/DebugOverlay.tsx` — store and
-  debug readout for the session
-- `docs/PHASE2B_REPORT.md`, `docs/IDEAS.md` — results and deferred work
 
 Tests cover the car v2 migration, setup validation, spline sampling, track
 validation, manifest metadata, telemetry allocation, ghost pose tracks, and
@@ -153,34 +118,24 @@ these win. Do not change hardpoints without an explicit response here.
   Positive banking raises the left edge.
 - `trackValidation.ts` checks gates and zones against the sampled length.
 
-## Track handoff
+## Placeholder track handoff
 
-`SOLARIA_GP` is exported from `@auto-life/shared` and is the default track for
-the game worker and renderer:
-
-- id `solaria-gp`, revision `1`, kind `circuit`, closed.
-- 4,560.024995 m sampled length; first and last samples are the same point.
-- Three sectors, 14 marked corners, 0–22.5 m authored elevation, ±0.12 rad
-  banking, ten kerbs, four wall runs and a wet-asphalt section at 58–62% of the
-  lap.
-- Right-side pit lane with seven boxes; entry near the end of the lap and exit
-  after the start/finish line. The pit speed limit is 60 km/h.
-- Physics uses `createTrackColliders`; rendering uses `createTrackVisual`, both
-  consuming `buildTrackMesh` from the sampled centreline. Each surface zone is a
-  separate road collider, so wet asphalt, gravel and grass resolve directly.
-
-`PLACEHOLDER_TRACK` remains exported as the `test-loop` fixture:
+`PLACEHOLDER_TRACK` is exported from `@auto-life/shared` and is the current
+track for the game worker and renderer:
 
 - id `test-loop`, revision `1`, kind `circuit`, closed.
 - 558.130685 m sampled length; first and last samples are the same point.
 - 14 m asphalt width; positive 0.18 rad bank on the right-hander; kerbs and
   walls on both sides; start-finish plus two sector gates.
-- One asphalt surface zone. Tests that need the short loop continue to use it.
+- Physics uses `createTrackColliders`; rendering uses `createTrackVisual`, both
+  consuming `buildTrackMesh` from the sampled centreline.
+- Surface mapping is per collider: asphalt, kerb, concrete and grass. The
+  placeholder has one asphalt zone. Mixed `track.surfaces` zones beyond asphalt
+  are validated but not split into separate collider sections yet.
 
-B can build track-independent kit against `Solaria GP` for scale and against
-`test-loop` for fast tests. Final track art must keep the sampled centreline,
-width/banking and `sM` mapping; do not replace the collider road with a
-visual-only mesh.
+B can build track-independent kit against this id and scale. Final track art
+must keep the sampled centreline, width/banking and `sM` mapping; do not replace
+the collider road with a visual-only mesh.
 
 ## Car setup schema
 
@@ -269,8 +224,8 @@ there is no backend result to report yet.
 | --- | --- |
 | R1 | Still blocked on the actual GLB and loader prerequisites. Re-checked `apps/web/public/assets/manifest.json`; it still has empty `assets`/`zones`. The checkout has no `.glb`, `.gltf`, `.ktx2`, image or audio files outside dependencies, and `apps/web/public/basis/` does not exist yet, so even the KTX2 transcoder files are absent. A cannot run the KTX2 + meshopt loader spike on either backend until B delivers `kestrel-240.lod0.glb` plus its manifest entry and A adds the transcoder/loader wiring. |
 | R2 | Confirmed. The GLB wheel node origin is the wheel centre, and its full-droop local translation is `hardpointM - [0, restLengthM, 0]`. The runtime owns the suspension offset: it positions the node from `suspensionCompressionM` and the current rest length. Do not bake a second offset into the GLB. The car root is the chassis/rigid-body origin; no extra visual root offset is applied. A setup `rideHeightM` changes the rest length, not the authored hardpoint. B's formula in `CAR_SPECS.md` is correct. |
-| R4 | **Solaria GP delivered; `test-loop` retained as the fixture.** `SOLARIA_GP` is a closed 4,560.024995 m circuit with three sectors, a 22.5 m elevation range, ±0.12 rad banking, ten kerbs, four wall runs, a wet-asphalt zone and a right-side pit lane with seven boxes. `PLACEHOLDER_TRACK` remains the short 558.130685 m test loop. Physics and rendering consume the same sampled centreline, and each surface zone now has its own road collider. M2a booted the `test-loop` on WebGL2 and WebGPU; M2b's browser smoke is WebGL2 on Solaria. A separate Solaria WebGPU run is still required before calling that pairing verified. Final B track art must keep the sampled centreline and `sM` mapping; visual-only geometry cannot replace the collider surface. See `PHASE2A_REPORT.md` and `PHASE2B_REPORT.md`. |
-| R7 | Accepted field list. Store publication stays at 10–30 Hz and is not per frame. M2b now publishes `phase`, `currentLapNumber`, `currentLapTimeSeconds`, `currentSectorIndex`, `currentSectorTimeSeconds`, `currentLapInvalidReasons`, `completedLaps`, `lastLap`, best lap, countdown, `pitLimiterActive`, `pitSpeeding`, `offTrack` and `distanceTravelledM` in `SessionSnapshot`. Fuel, minimap and damage are still future. Telemetry v4 carries wheel `surface` in addition to slip, load, force, friction use, surface/core °C, pressure kPa, wear 0..1 and aero loads N; snapshot carries speed m/s, yaw rate rad/s and wheel contact. B can mock the full requested list; A will freeze HUD names with the HUD milestone. |
+| R4 | **Placeholder track delivered.** `PLACEHOLDER_TRACK` (`test-loop`, revision 1) is a valid closed circuit, 558.130685 m long, with a banked section, kerbs, walls and three sector gates. `buildTrackMesh` is the shared pure mesh builder, and `createTrackColliders` produces the road/kerb trimeshes, grass slab and wall cuboids with a collider→surface map. Rendering and physics use the same sampled centreline. It has been loaded on both WebGL2 and WebGPU; WebGL2 was also driven under throttle with all four wheels on asphalt and no page errors. See `PHASE2A_REPORT.md`. B can build to the `test-loop` id/scale now. Final B track art must keep the sampled centreline and `sM` mapping; visual-only geometry cannot replace the collider surface. |
+| R7 | Accepted field list. Store publication stays at 10–30 Hz and is not per frame. Exact HUD store field names and units are still not final because lap/sector, fuel, minimap and pit state do not exist yet (M2b/M3). Telemetry v4 now carries wheel `surface` in addition to slip, load, force, friction use, surface/core °C, pressure kPa, wear 0..1 and aero loads N; snapshot carries speed m/s, yaw rate rad/s and wheel contact. B can mock the full requested list; A will freeze names with the HUD milestone. |
 | R8 | A owns routes, persistence, the production `/dev/ui` gate and garage/car-select state. B can use mock state until the menu milestone; no B-owned route should become the source of truth. |
 | R9 | A will publish audio event names and the AudioWorklet/mixer boundary with the audio milestone. B should keep loop/rpm metadata in manifest `meta` using the accepted fields meanwhile. |
 | R10 | B's `/assets/` relative paths are correct. The web loader/resolver and loading state are still not exposed; M2a added the track mesh but not an asset loader. A will add the resolver with the asset-loader integration and keep it manifest-driven. Do not hard-code absolute origins. The manifest is still empty, so any A-side loader test with real URLs remains blocked on B. |

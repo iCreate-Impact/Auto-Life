@@ -161,45 +161,22 @@ The exact formulas are in `packages/physics/src/vehicle/TireThermal.ts`.
 
 ## Surface mapping
 
-Wheel rays identify the collider they hit. Each authored `track.surfaces` zone
-becomes its own road trimesh, so the collider handle resolves the exact zone.
-Kerbs, walls and the grass slab are separate colliders too. The surface then
-scales the Pacejka force and rolling resistance:
+Wheel rays identify the collider they hit. Road, kerb and wall colliders are
+created separately, with a large grass slab underneath. The surface then scales
+the Pacejka force and rolling resistance:
 
 | Surface | Grip scale | Rolling-resistance scale | Notes |
 | --- | ---: | ---: | --- |
 | Asphalt | 1.00 | 1.00 | Reference. |
-| Wet asphalt | 0.72 | 1.15 | Solaria GP wet section at 58–62% of the lap. |
 | Concrete | 0.92 | 1.05 | Walls and concrete run-off. |
 | Kerb | 0.90 | 1.20 | 6 cm placeholder kerbs; also a geometry step. |
 | Grass | 0.52 | 5.00 | Run-wide penalty; the car should be slow and slidey. |
-| Dirt | 0.50 | 6.00 | Not used by an authored track yet. |
-| Gravel | 0.42 | 8.00 | Not used by an authored track yet. |
+| Dirt | 0.50 | 6.00 | Not used by the placeholder yet. |
+| Gravel | 0.42 | 8.00 | Not used by the placeholder yet. |
 
-Solaria GP uses three road zones: asphalt, wet asphalt, then asphalt. The split
-is exercised by the collider test, which also covers gravel and grass zones.
-`test-loop` remains an all-asphalt test fixture.
-
-## Race-rules tunables
-
-The worker currently runs a practice session with these values:
-
-| Parameter | Current | Effect |
-| --- | ---: | --- |
-| `countdownSeconds` | 0 | No start hold in the current boot flow; the state machine supports a countdown. |
-| `lapLimit` | unlimited | Practice mode. A finite value finishes the session on the lap crossing. |
-| `timeLimitSeconds` | unlimited | Optional session timeout. |
-| `trackLimits.maxOffTrackSeconds` | 0.25 s | Grace before a lap is invalidated when **all four** wheels are off the road/kerb. One wheel off is allowed. |
-| `trackLimits.wrongWaySeconds` | 3 s | Time above 3 m/s pointing more than 90° from the track tangent. |
-| `trackLimits.maxWallContactSeconds` | 0.5 s | Published but not wired yet; see `IDEAS.md`. |
-| Pit speed limit | 60 km/h | Read from Solaria GP's `pitLane.speedLimitKph`. |
-| Pit overspeed grace | 2 km/h + 0.5 s | Tolerance and duration before `pitLane` invalidates the lap. |
-| Pit limiter | automatic | Clamps throttle and adds brake above the limit; the recorded input is the limited input. |
-| Cut detection | `max(4 m, speed × dt × 4 + 2 m)` | Forward projection jump that invalidates the lap as `shortcut`. |
-
-The rules engine is `packages/shared/src/raceSession.ts`; the pit-limiter aid is
-`packages/shared/src/pitLimiter.ts`. Both are deterministic and consume sample
-ticks/time, not wall-clock time.
+The placeholder track uses asphalt, kerb and concrete plus grass off-track.
+Additional `track.surfaces` zones are validated by the schema but are not yet
+split into separate collider sections; the placeholder has one asphalt zone.
 
 ## Platform constants that affect feel
 

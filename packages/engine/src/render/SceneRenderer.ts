@@ -1,5 +1,5 @@
 import {
-  SOLARIA_GP,
+  PLACEHOLDER_TRACK,
   type QualityTier,
   type SimTelemetry,
 } from "@auto-life/shared";
@@ -181,7 +181,7 @@ export async function initSceneRenderer(
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 800);
-    const environment = new TrackEnvironment(scene, SOLARIA_GP);
+    const environment = new TrackEnvironment(scene, PLACEHOLDER_TRACK);
     environment.applyQuality(quality);
 
     const car = new CarVisual(PROTOTYPE_CAR_VISUAL);

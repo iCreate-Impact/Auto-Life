@@ -51,23 +51,8 @@ export class TrackEnvironment {
     scene.add(this.sun.target);
 
     this.groundTexture = createCheckerTexture();
-    const groundSizeM = track
-      ? Math.max(
-          track.boundsM.max[0] - track.boundsM.min[0],
-          track.boundsM.max[2] - track.boundsM.min[2],
-          2 * GROUND_TEXTURE_METERS,
-        ) + TRACK_GROUND_MARGIN_M * 2
-      : GROUND_SIZE_M;
-    const ground = createGround(this.groundTexture, groundSizeM);
-    if (track) {
-      ground.position.set(
-        (track.boundsM.min[0] + track.boundsM.max[0]) * 0.5,
-        -0.12,
-        (track.boundsM.min[2] + track.boundsM.max[2]) * 0.5,
-      );
-    } else {
-      ground.position.y = 0;
-    }
+    const ground = createGround(this.groundTexture);
+    ground.position.y = track ? -0.12 : 0;
     scene.add(ground);
     if (track) {
       scene.add(createTrackVisual(track));
