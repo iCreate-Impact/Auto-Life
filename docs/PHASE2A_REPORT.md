@@ -1,9 +1,12 @@
 # Phase 2a Report: Track Foundation
 
-Status: **M2a signed off and committed on `phase1-core`.** B's `08d356e`
-content scaffold was already an ancestor of `353e67e`; merging it into
-`phase1-core` is a no-op rather than a new content merge. No push has been made
-for this branch yet.
+Status: **M2a signed off and committed on `phase1-core` as `2b9e77e`.** B's
+`08d356e` content scaffold was already an ancestor of `353e67e`; merging it into
+`phase1-core` is a no-op (`Already up to date.`) rather than a new content merge.
+The local branch has not been pushed: the attempt was rejected with HTTP 403
+(`Permission to iCreate-Impact/Auto-Life.git denied to FrivolityIguess`).
+M2b supersedes the timing, surface-split and track-default gaps below; see
+[`PHASE2B_REPORT.md`](./PHASE2B_REPORT.md).
 
 ## What M2a delivers
 
@@ -114,21 +117,22 @@ browser-worker numbers for the current question.
 
 ## Known limits and gaps
 
-- `buildTrackMesh` still emits one asphalt road section. `track.surfaces` zones
-  beyond asphalt are validated but not split into separate collider sections.
-  The placeholder has one asphalt zone, so this does not affect it; final B
-  tracks with mixed surfaces will need the split.
-- There is no lap/sector timing, track-limit enforcement, pit limiter or session
-  state machine. Those are M2b.
-- `aero.groundEffect` remains authored but unused; see
-  [`FEEL_TUNING.md`](./FEEL_TUNING.md).
+- **Fixed in M2b:** `buildTrackMesh` now emits one road section per authored
+  surface zone, and `createTrackColliders` creates a separate collider and
+  surface mapping for each. Solaria GP exercises wet asphalt; the collider test
+  also covers gravel and grass.
+- **Fixed in M2b:** lap/sector timing, all-four-wheels-off limits, cut
+  detection, pit limiter and the session state machine now exist in
+  `packages/shared/src/raceSession.ts` and the worker integration.
+- `aero.groundEffect` remains authored but unused. It is explicitly deferred to
+  M4 in [`IDEAS.md`](./IDEAS.md); see also [`FEEL_TUNING.md`](./FEEL_TUNING.md).
 - The Kestrel GLB loader spike is still blocked: `apps/web/public/assets/manifest.json`
   is empty, the checkout contains no GLB, KTX2, image or audio assets, and
   `apps/web/public/basis/` is absent. There is also no GLTF/KTX2/meshopt loader
   wiring yet. The WebGPU/WebGL2 loader result cannot be reported until B
   delivers the file and manifest entry and A adds the transcoder/loader.
-- No B content merge appears after `353e67e`; local and remote `main` are
-  identical and have not diverged.
+- There is no wall-contact invalidation yet; the rule is published but not
+  wired. It is listed in [`IDEAS.md`](./IDEAS.md).
 
 ## Stop point
 
