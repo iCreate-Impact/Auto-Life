@@ -1,8 +1,9 @@
 # Asset pipeline
 
-C1 implements the build, manifest, validation, and KTX2 proof. It does not yet
-create car, track, audio, or UI assets. C2 adds the Kestrel GLB; C7 adds
-track-specific art only after A's placeholder track and visual handoff exist.
+C1 implements the build, manifest, validation, and KTX2 proof. C2 adds the
+Kestrel 240 source, LOD0/1/2 GLBs, KTX2/meshopt output, and the runtime loader.
+C7 adds track-specific art only after the placeholder track and visual handoff
+exist.
 
 ## Prerequisites
 
@@ -67,6 +68,7 @@ Do not add bash-only commands or hardcoded `/` or `\` for filesystem paths.
 ```text
 pnpm --filter @auto-life/assets assets:check-tools
 pnpm --filter @auto-life/assets assets:selftest
+pnpm --filter @auto-life/assets assets:build-kestrel
 pnpm --filter @auto-life/assets assets:manifest
 pnpm --filter @auto-life/assets assets:validate
 pnpm --filter @auto-life/assets assets:poc-ktx2
@@ -114,6 +116,89 @@ node tools/assets/scripts/build-assets.mjs --only manifest
    signatures, and orphan files.
 8. **Preview** (C2/C7): render deterministic Blender previews to
    `docs/content/previews/`; previews are not shipped in the first-load budget.
+
+## Kestrel 240 (C2)
+
+Source and build files:
+
+- `tools/assets/blender/build-kestrel.py`: deterministic Blender source. It
+  builds the body, glass, livery, trim, tires, and rims from the dimensions and
+  wheel hardpoints in `config/cars.json`.
+- `tools/assets/lib/kestrel-textures.mjs`: deterministic 512x512 paint and
+  livery PNGs. No random or time-based input.
+- `tools/assets/scripts/build-kestrel.mjs`: finds Blender, runs the source
+  export, optimizes each LOD, checks wheel nodes and budgets, and updates
+  `config/asset-registry.json`.
+
+Run:
+
+```text
+pnpm --filter @auto-life/assets assets:build-kestrel
+pnpm --filter @auto-life/assets assets:manifest
+pnpm --filter @auto-life/assets assets:validate
+```
+
+Current output (`build e001fb11b612e637`):
+
+| LOD | Triangles | Unique primitives | Runtime draw calls | File |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | 19,864 | 6 | 12 | 170.6 kB |
+| 1 | 4,248 | 6 | 12 | 105.4 kB |
+| 2 | 1,104 | 6 | 12 | 87.7 kB |
+
+The four tires share one mesh and the four rims share one mesh, so the GLB
+contains six primitives while the runtime issues twelve draw calls. Total car
+payload is 363.6 kB. Bounds are `[-0.9401, -0.62, -2.08]` to
+`[0.9401, 0.5624, 2.08]` m.
+
+The asset embeds two 512x512 ETC1S KTX2 textures and uses
+`EXT_meshopt_compression`. Materials are `paint`, `livery`, `trim`, `glass`,
+`wheel`, and `rim`; paint and livery remain separate. Paint uses the body
+loft's `(segment/segments, (z+2)/4)` projection plus an explicit roof island;
+livery uses explicit UV islands for the side stripes, hood stripe, and light
+panels.
+
+### Wheel contract and loader
+
+- Node names are exactly `frontLeft`, `frontRight`, `rearLeft`, `rearRight`.
+- Node translation at full droop is
+  `hardpointM - [0, suspension.restLengthM, 0]`.
+- The runtime owns steering, spin, and suspension offset. It reparents each
+  wheel's meshes under a spin group but does not add a visual root offset.
+- `packages/engine/src/render/carAsset.ts` fetches
+  `/assets/manifest.json`, selects `meta.group === "car.kestrel-240"` and
+  `meta.lod === 0`, then loads with `GLTFLoader`, `KTX2Loader`, and
+  `MeshoptDecoder`.
+- The Basis transcoder is served from `apps/web/public/basis/`
+  (`basis_transcoder.js`, `basis_transcoder.wasm`). The loader uses one
+  transcoder worker.
+- A missing or empty manifest falls back to the procedural placeholder. A
+  manifest entry that exists but fails to load is a hard error, so a broken
+  build cannot silently pass as the placeholder.
+- `RenderReadyInfo.carAsset` reports the loaded key, LOD, build id, wheel node
+  names, full-droop translations, and triangle count. The Playwright boot tests
+  assert the GLB source and all four wheel translations.
+
+### Git LFS
+
+`.gitattributes` routes `apps/web/public/assets/**/*.glb`, `*.ktx2`, and `*.ogg`
+through Git LFS. The three current Kestrel GLBs are an explicit exception:
+GitHub rejects new LFS objects on public forks, and the fork must stay public
+for the upstream PR, so those 363 KB are stored as regular blobs. Keep new
+runtime assets in LFS.
+
+Run `git lfs install` once per machine. After cloning, run `git lfs pull`
+before starting the web app; without it LFS-backed GLBs are pointer files and
+the loader will fail.
+
+### Verified backends
+
+- WebGL2, main-thread renderer: pass.
+- WebGL2, worker renderer with the shared state channel: pass.
+- WebGPU: not verified on this machine. Playwright Chromium exposes no
+  `navigator.gpu`, so the WebGPU boot test skips. The loader uses the same
+  `KTX2Loader`/`MeshoptDecoder` path and `detectSupport(renderer)`, but a real
+  WebGPU run remains the open R1 gate.
 
 ## Asset types and naming
 
@@ -294,3 +379,12 @@ approval for these packages.
   new outputs to `config/asset-registry.json`.
 - **KTX-Software is not found**: install it or set `KTX_CLI`; the KTX2 proof
   will warn but the manifest validator still runs.
+- **`/basis/basis_transcoder.js` 404s**: copy the transcoder from
+  `three/examples/jsm/libs/basis/` into `apps/web/public/basis/`. The runtime
+  needs both the JS loader and the WASM module.
+- **The game boots with the placeholder car**: check that
+  `apps/web/public/assets/manifest.json` is non-empty and that the car entry is
+  registered. A fetch or parse failure is logged to the browser console.
+- **A committed LFS-backed GLB is a few hundred bytes**: it is a Git LFS
+  pointer. Run `git lfs pull`. The three Kestrel GLBs are regular blobs and
+  are not affected.

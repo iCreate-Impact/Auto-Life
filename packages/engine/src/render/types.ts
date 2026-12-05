@@ -30,6 +30,18 @@ export interface RenderStats {
   renderScale: number;
 }
 
+export interface CarAssetInfo {
+  source: "glb" | "placeholder";
+  key: string | null;
+  lod: number | null;
+  buildId: string | null;
+  wheelNodes: readonly string[];
+  wheelTranslations: Readonly<
+    Record<string, readonly [number, number, number]>
+  >;
+  triangles: number | null;
+}
+
 export interface RenderReadyInfo {
   backend: RenderBackend;
   mode: RenderMode;
@@ -40,6 +52,7 @@ export interface RenderReadyInfo {
   widthCssPx: number;
   heightCssPx: number;
   fallbackReason?: string;
+  carAsset?: CarAssetInfo;
 }
 
 export interface WheelRenderState {

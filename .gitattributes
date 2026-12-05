@@ -5,3 +5,10 @@
 apps/web/public/assets/**/*.glb filter=lfs diff=lfs merge=lfs -text
 apps/web/public/assets/**/*.ktx2 filter=lfs diff=lfs merge=lfs -text
 apps/web/public/assets/**/*.ogg filter=lfs diff=lfs merge=lfs -text
+
+# GitHub rejects new LFS objects on public forks. Keep these three built
+# Kestrel GLBs as regular blobs so the public fork can be pushed and a PR
+# opened upstream; new runtime binaries remain LFS-tracked.
+apps/web/public/assets/cars/kestrel-240/kestrel-240.lod0.glb -filter -diff -merge -text
+apps/web/public/assets/cars/kestrel-240/kestrel-240.lod1.glb -filter -diff -merge -text
+apps/web/public/assets/cars/kestrel-240/kestrel-240.lod2.glb -filter -diff -merge -text

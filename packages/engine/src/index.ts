@@ -8,6 +8,7 @@ export type {
 export type {
   BackendPreference,
   CameraMode,
+  CarAssetInfo,
   CarRenderState,
   CarRenderStateSource,
   CarStateTiming,

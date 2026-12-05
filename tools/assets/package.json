@@ -9,6 +9,7 @@
   },
   "scripts": {
     "assets:build": "node scripts/build-assets.mjs",
+    "assets:build-kestrel": "node scripts/build-kestrel.mjs",
     "assets:manifest": "node scripts/build-manifest.mjs",
     "assets:validate": "node scripts/validate-assets.mjs",
     "assets:selftest": "node scripts/selftest.mjs",

@@ -7,14 +7,15 @@ import * as THREE from "three/webgpu";
 import { WebGPURenderer } from "three/webgpu";
 
 import { CameraRig } from "./cameraRig";
-import { CarVisual } from "./carVisual";
-import { PROTOTYPE_CAR_VISUAL } from "./carVisualSpec";
+import { loadCarVisual } from "./carAsset";
+import type { CarVisualLike } from "./carVisual";
 import { TrackEnvironment } from "./environment";
 import { QUALITY_PRESETS } from "./quality";
 import { TireForceDebug } from "./tireForceDebug";
 import type {
   BackendPreference,
   CameraMode,
+  CarAssetInfo,
   CarRenderState,
   QualitySettings,
   RenderBackend,
@@ -33,6 +34,7 @@ export interface SceneRendererInitResult {
   sceneRenderer: SceneRenderer;
   backend: RenderBackend;
   quality: QualitySettings;
+  carAsset: CarAssetInfo;
   fallbackReason?: string;
 }
 
@@ -65,7 +67,7 @@ export class SceneRenderer {
     private readonly scene: THREE.Scene,
     private readonly camera: THREE.PerspectiveCamera,
     private readonly environment: TrackEnvironment,
-    private readonly car: CarVisual,
+    private readonly car: CarVisualLike,
     private readonly cameraRig: CameraRig,
     quality: QualitySettings,
     viewport: { widthCssPx: number; heightCssPx: number; dpr: number },
@@ -184,7 +186,8 @@ export async function initSceneRenderer(
     const environment = new TrackEnvironment(scene, SOLARIA_GP);
     environment.applyQuality(quality);
 
-    const car = new CarVisual(PROTOTYPE_CAR_VISUAL);
+    const loadedCar = await loadCarVisual(renderer);
+    const car = loadedCar.visual;
     scene.add(car.group);
 
     const cameraRig = new CameraRig(camera);
@@ -207,6 +210,7 @@ export async function initSceneRenderer(
       sceneRenderer,
       backend: created.backend,
       quality,
+      carAsset: loadedCar.info,
       fallbackReason:
         created.fallbackReason ??
         (created.backend === "webgl2" && options.backend === "auto"
