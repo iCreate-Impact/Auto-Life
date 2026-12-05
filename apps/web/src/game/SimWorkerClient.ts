@@ -7,6 +7,7 @@ import {
   SimRenderStateReader,
   type InputFrame,
   type MainToSimMessage,
+  type SessionSnapshot,
   type SimReadyInfo,
   type SimReplayRecording,
   type SimReplayResult,
@@ -22,6 +23,7 @@ export interface SimWorkerClientCallbacks {
   onStats: (stats: SimStats) => void;
   onRenderState: (snapshot: TimedSimSnapshot) => void;
   onTelemetry?: (telemetry: SimTelemetry) => void;
+  onSession?: (session: SessionSnapshot) => void;
   onRecordingStarted?: () => void;
   onRecording?: (recording: SimReplayRecording) => void;
   onReplayResult?: (result: SimReplayResult) => void;
@@ -258,6 +260,12 @@ export class SimWorkerClient {
       case "sim/telemetry": {
         if (this.ready) {
           this.callbacks.onTelemetry?.(message.telemetry);
+        }
+        break;
+      }
+      case "sim/session": {
+        if (this.ready) {
+          this.callbacks.onSession?.(message.session);
         }
         break;
       }

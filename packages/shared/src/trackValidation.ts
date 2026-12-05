@@ -14,6 +14,7 @@ import {
   type TrackGate,
   type TrackKerb,
   type TrackKind,
+  type TrackPitBox,
   type TrackPitLane,
   type TrackRacingLinePoint,
   type TrackSector,
@@ -35,6 +36,7 @@ const GATE_KINDS = [
 ] as const;
 const SURFACES = [
   "asphalt",
+  "wetAsphalt",
   "kerb",
   "grass",
   "dirt",
@@ -42,6 +44,7 @@ const SURFACES = [
   "concrete",
 ] as const;
 const SIDES = ["left", "right"] as const;
+const SURFACE_GAP_TOLERANCE_M = 0.01;
 
 export function validateTrackDefinition(input: unknown): TrackDefinition {
   const root = asObject(input, "track");
@@ -344,6 +347,32 @@ function validateSectors(
     return { index: sectorIndex, startGateId, endGateId } satisfies TrackSector;
   });
 
+  const lastIndex = sectors.length - 1;
+  for (let index = 0; index < lastIndex; index += 1) {
+    if (sectors[index].endGateId !== sectors[index + 1].startGateId) {
+      throw new Error(
+        `track.sectors[${index + 1}]: startGateId must match the previous sector's endGateId.`,
+      );
+    }
+  }
+  if (closed) {
+    if (sectors[lastIndex].endGateId !== sectors[0].startGateId) {
+      throw new Error(
+        "track.sectors: the last sector must end at the first sector's start gate.",
+      );
+    }
+    if (gateById.get(sectors[0].startGateId)?.kind !== "startFinish") {
+      throw new Error("track.sectors: a circuit must start at startFinish.");
+    }
+  } else {
+    if (gateById.get(sectors[0].startGateId)?.kind !== "start") {
+      throw new Error("track.sectors: a hillclimb must start at the start gate.");
+    }
+    if (gateById.get(sectors[lastIndex].endGateId)?.kind !== "finish") {
+      throw new Error("track.sectors: a hillclimb must end at the finish gate.");
+    }
+  }
+
   return sectors;
 }
 
@@ -388,12 +417,30 @@ function validateSurfaces(
   }
 
   const sorted = [...zones].sort((a, b) => a.sStartM - b.sStartM);
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
+  if (!first || !last) {
+    throw new Error("track.surfaces: need at least one zone.");
+  }
+  if (first.sStartM > SURFACE_GAP_TOLERANCE_M) {
+    throw new Error("track.surfaces: the first zone must start at 0 m.");
+  }
   for (let index = 1; index < sorted.length; index += 1) {
-    if (sorted[index].sStartM < sorted[index - 1].sEndM) {
+    const previous = sorted[index - 1];
+    const current = sorted[index];
+    if (current.sStartM < previous.sEndM - SURFACE_GAP_TOLERANCE_M) {
       throw new Error(
-        `track.surfaces: zones ${sorted[index - 1].id} and ${sorted[index].id} overlap.`,
+        `track.surfaces: zones ${previous.id} and ${current.id} overlap.`,
       );
     }
+    if (current.sStartM > previous.sEndM + SURFACE_GAP_TOLERANCE_M) {
+      throw new Error(
+        `track.surfaces: gap between zones ${previous.id} and ${current.id}.`,
+      );
+    }
+  }
+  if (last.sEndM < lengthM - SURFACE_GAP_TOLERANCE_M) {
+    throw new Error("track.surfaces: the last zone must end at the track length.");
   }
   return zones;
 }
@@ -474,6 +521,35 @@ function validatePitLane(
   if (entrySM === exitSM) {
     throw new Error("track.pitLane: entrySM and exitSM must differ.");
   }
+  const boxes = validatePitBoxes(
+    asArray(input.boxes, "track.pitLane.boxes"),
+    lengthM,
+  );
+  if (boxes.length === 0) {
+    throw new Error("track.pitLane.boxes: need at least one pit box.");
+  }
+  const side = readEnum(
+    input,
+    "side",
+    SIDES,
+    "track.pitLane.side",
+  ) as TrackSide;
+  const offsetM = readNumber(
+    input,
+    "offsetM",
+    "track.pitLane.offsetM",
+    2,
+    50,
+  );
+  const widthM = readNumber(input, "widthM", "track.pitLane.widthM", 2, 20);
+  const laneCenterM = side === "left" ? offsetM : -offsetM;
+  for (const box of boxes) {
+    if (Math.abs(box.offsetM - laneCenterM) > widthM * 0.5) {
+      throw new Error(
+        `track.pitLane.boxes: box ${box.id} lies outside the pit lane width.`,
+      );
+    }
+  }
   return {
     entrySM,
     exitSM,
@@ -484,8 +560,35 @@ function validatePitLane(
       20,
       120,
     ),
-    widthM: readNumber(input, "widthM", "track.pitLane.widthM", 2, 20),
+    widthM,
+    side,
+    offsetM,
+    boxes,
   };
+}
+
+function validatePitBoxes(
+  raw: readonly unknown[],
+  lengthM: number,
+): TrackPitBox[] {
+  const ids = new Set<string>();
+  return raw.map((value, index) => {
+    const path = `track.pitLane.boxes[${index}]`;
+    const box = asObject(value, path);
+    const id = readString(box, "id", `${path}.id`);
+    if (!TRACK_ID_PATTERN.test(id)) {
+      throw new Error(`${path}.id: use lowercase letters, digits and hyphens.`);
+    }
+    if (ids.has(id)) {
+      throw new Error(`track.pitLane.boxes: duplicate id ${id}.`);
+    }
+    ids.add(id);
+    return {
+      id,
+      sM: readNumber(box, "sM", `${path}.sM`, 0, lengthM),
+      offsetM: readNumber(box, "offsetM", `${path}.offsetM`, -50, 50),
+    } satisfies TrackPitBox;
+  });
 }
 
 function validateRacingLine(

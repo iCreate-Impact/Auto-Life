@@ -10,6 +10,7 @@ import {
 import type {
   InputFrame,
   QualityTier,
+  SessionSnapshot,
   SimReplayRecording,
   SimReplayResult,
   SimStats,
@@ -30,6 +31,7 @@ export interface AutoLifeDebugApi {
   getSimStats: () => SimStats | null;
   getSimSnapshot: () => TimedSimSnapshot | null;
   getSimTelemetry: () => SimTelemetry | null;
+  getSession: () => SessionSnapshot | null;
   getCameraMode: () => CameraMode;
   getInputState: () => SimInputDebugState | null;
   setAssistsEnabled: (enabled: boolean) => void;
@@ -121,6 +123,12 @@ export class GameClient {
             }
             useGameStore.getState().setSimTelemetry(telemetry);
             this.host?.pushSimTelemetry(telemetry);
+          },
+          onSession: (session) => {
+            if (this.disposed) {
+              return;
+            }
+            useGameStore.getState().setSimSession(session);
           },
           onRecordingStarted: () => {
             if (this.disposed) {
@@ -300,6 +308,7 @@ export class GameClient {
       getSimStats: () => this.latestSimStats,
       getSimSnapshot: () => this.sim?.getLatestSnapshot() ?? null,
       getSimTelemetry: () => useGameStore.getState().simTelemetry,
+      getSession: () => useGameStore.getState().simSession,
       getCameraMode: () => useGameStore.getState().cameraMode,
       getInputState: () => this.inputController?.getDebugState() ?? null,
       setAssistsEnabled: (enabled) => {

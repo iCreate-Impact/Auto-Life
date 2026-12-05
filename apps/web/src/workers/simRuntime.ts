@@ -6,13 +6,18 @@ import {
   SimulationRunner,
 } from "@auto-life/physics";
 import {
+  applyPitLimiter,
   copySimSnapshot,
   createDefaultSetup,
+  createRaceVehicleSample,
   createSimTelemetry,
   createTimedSimSnapshot,
+  hashCarSetup,
   NEUTRAL_INPUT,
   PLACEHOLDER_TRACK,
   PROTOTYPE_CAR_DEFINITION,
+  RaceSession,
+  SOLARIA_GP,
   RENDER_STATE_HZ,
   SIM_DT_SECONDS,
   SIM_PROTOCOL_VERSION,
@@ -21,6 +26,7 @@ import {
   STORE_UPDATE_HZ,
   TELEMETRY_HZ,
   type InputFrame,
+  type SessionRules,
   type SimSnapshot,
   type SimStateChannel,
   type SimStats,
@@ -32,6 +38,20 @@ const WAKE_INTERVAL_MS = Math.max(
   Math.round(1000 / SIM_TICK_HZ / 2),
 );
 const STATS_INTERVAL_MS = 1000 / STORE_UPDATE_HZ;
+const SESSION_RULES: SessionRules = {
+  kind: "practice",
+  countdownSeconds: 0,
+  lapLimit: null,
+  timeLimitSeconds: null,
+  rollingStart: false,
+  pitSpeedLimitKph: SOLARIA_GP.pitLane?.speedLimitKph ?? 60,
+  trackLimits: {
+    maxLateralOffsetM: 12,
+    maxWallContactSeconds: 0.5,
+    wrongWaySeconds: 3,
+    maxOffTrackSeconds: 0.25,
+  },
+};
 
 export function startSimWorker(scope: SimWorkerScope): void {
   let initialized = false;
@@ -45,11 +65,14 @@ export function startSimWorker(scope: SimWorkerScope): void {
   let channel: SimStateChannel = "message";
   let timerHandle: number | null = null;
   let latestInput: InputFrame = NEUTRAL_INPUT;
+  let effectiveInput: InputFrame = NEUTRAL_INPUT;
+  let session: RaceSession | null = null;
   let nextTelemetryMs = 0;
   let recorder: InputRecorder | null = null;
   let recording = false;
 
   const telemetry = createSimTelemetry();
+  const raceSample = createRaceVehicleSample();
 
   let statsWindowStartMs = 0;
   let windowSteps = 0;
@@ -151,6 +174,13 @@ export function startSimWorker(scope: SimWorkerScope): void {
           type: "sim/telemetry",
           telemetry,
         });
+        if (session) {
+          scope.postMessage({
+            v: SIM_PROTOCOL_VERSION,
+            type: "sim/session",
+            session: session.getSnapshot(),
+          });
+        }
         nextTelemetryMs = nowMs + 1000 / TELEMETRY_HZ;
       }
       if (nowMs - statsWindowStartMs >= STATS_INTERVAL_MS) {
@@ -196,16 +226,35 @@ export function startSimWorker(scope: SimWorkerScope): void {
       undefined,
       { track: PLACEHOLDER_TRACK },
     );
-    simulation.setInput(latestInput);
+    effectiveInput = latestInput;
+    simulation.setInput(effectiveInput);
+    session = new RaceSession(SOLARIA_GP, {
+      carId: simulation.getCarId(),
+      setupHash: hashCarSetup(carSetup),
+      rules: SESSION_RULES,
+    });
+    session.start();
     runner = new SimulationRunner({
       simulation,
       publishEveryTicks: SIM_TICK_HZ / RENDER_STATE_HZ,
       onPublish: publish,
       nowMs: () => scope.performance.now(),
       onStep: (tick) => {
-        if (recording && recorder) {
-          recorder.record(tick, latestInput);
+        if (!simulation || !session) {
+          return;
         }
+        simulation.writeRaceSample(raceSample);
+        session.step(raceSample);
+        if (recording && recorder) {
+          recorder.record(tick, effectiveInput);
+        }
+        effectiveInput = applyPitLimiter(
+          latestInput,
+          raceSample.speedMs,
+          SESSION_RULES.pitSpeedLimitKph,
+          session.isPitLimiterActive(),
+        );
+        simulation.setInput(effectiveInput);
       },
     });
   };
@@ -265,6 +314,7 @@ export function startSimWorker(scope: SimWorkerScope): void {
     recorder = null;
     simulation?.dispose();
     simulation = null;
+    session = null;
     runner = null;
     writer = null;
     scope.close?.();
@@ -282,7 +332,16 @@ export function startSimWorker(scope: SimWorkerScope): void {
       }
       case "sim/input": {
         latestInput = message.input;
-        simulation?.setInput(latestInput);
+        effectiveInput =
+          session?.isPitLimiterActive() === true
+            ? applyPitLimiter(
+                latestInput,
+                raceSample.speedMs,
+                SESSION_RULES.pitSpeedLimitKph,
+                true,
+              )
+            : latestInput;
+        simulation?.setInput(effectiveInput);
         break;
       }
       case "sim/record-start": {

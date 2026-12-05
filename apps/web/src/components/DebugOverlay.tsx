@@ -24,6 +24,7 @@ export function DebugOverlay() {
   const stats = useGameStore((state) => state.stats);
   const simStats = useGameStore((state) => state.simStats);
   const telemetry = useGameStore((state) => state.simTelemetry);
+  const session = useGameStore((state) => state.simSession);
   const recording = useGameStore((state) => state.recording);
   const lastReplayResult = useGameStore(
     (state) => state.lastReplayResult,
@@ -146,6 +147,53 @@ export function DebugOverlay() {
       </section>
 
       <section className="debug-section">
+        <h2>Race</h2>
+        <dl className="debug-grid">
+          <Metric label="Phase" value={session?.phase ?? "waiting"} />
+          <Metric label="Lap" value={session ? `${session.currentLapNumber}` : "—"} />
+          <Metric
+            label="Lap time"
+            value={formatTime(session?.currentLapTimeSeconds)}
+          />
+          <Metric
+            label="Sector"
+            value={
+              session
+                ? `S${session.currentSectorIndex} · ${formatTime(session.currentSectorTimeSeconds)}`
+                : "—"
+            }
+          />
+          <Metric
+            label="Best"
+            value={
+              session?.bestLapTimeSeconds == null
+                ? "—"
+                : formatTime(session.bestLapTimeSeconds)
+            }
+          />
+          <Metric
+            label="Flags"
+            value={
+              session
+                ? [
+                    session.offTrack ? "OFF" : null,
+                    session.pitLimiterActive ? "PIT" : null,
+                    session.pitSpeeding ? "PIT SPEED" : null,
+                    ...session.currentLapInvalidReasons,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "clean"
+                : "—"
+            }
+          />
+          <Metric
+            label="Distance"
+            value={session ? `${format(session.distanceTravelledM, 0)} m` : "—"}
+          />
+        </dl>
+      </section>
+
+      <section className="debug-section">
         <h2>Tires</h2>
         <table className="debug-tires">
           <thead>
@@ -211,6 +259,17 @@ function format(value: number | undefined | null, digits: number): string {
     return "—";
   }
   return value.toFixed(digits);
+}
+
+function formatTime(seconds: number | undefined | null): string {
+  if (seconds === undefined || seconds === null || !Number.isFinite(seconds)) {
+    return "—";
+  }
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds - minutes * 60;
+  return minutes > 0
+    ? `${minutes}:${remainder.toFixed(3).padStart(6, "0")}`
+    : remainder.toFixed(3);
 }
 
 function degrees(radians: number | undefined): number {

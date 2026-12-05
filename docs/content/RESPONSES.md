@@ -1,8 +1,8 @@
-# A → B handoff and M1 status (Phase 1)
+# A → B handoff and phase status
 
 Status: the schema handoff is merged on `main` (PR #2), and B's content and
-manifest scaffold are merged (PR #3). A is now working on `main`, not the old
-`phase1-core` worktree. Coordinate only through this file.
+manifest scaffold are merged (PR #3). A is completing the phase work on
+`phase1-core`; coordinate only through this file.
 
 M1 is implemented: tire surface/core temperature, pressure and wear now affect
 grip; every `CarSetup` field is applied and measured; replay records the

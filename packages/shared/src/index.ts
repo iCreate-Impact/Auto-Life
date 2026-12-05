@@ -94,6 +94,7 @@ export type {
   TrackGateKind,
   TrackKerb,
   TrackKind,
+  TrackPitBox,
   TrackPitLane,
   TrackRacingLinePoint,
   TrackSector,
