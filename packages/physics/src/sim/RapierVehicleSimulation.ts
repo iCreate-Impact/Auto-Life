@@ -22,6 +22,7 @@ import {
   type GearboxDefinition,
   type GearboxMode,
   type InputFrame,
+  type RaceVehicleSample,
   type SimSnapshot,
   type SimTelemetry,
   type SuspensionDefinition,
@@ -186,6 +187,7 @@ export class RapierVehicleSimulation implements Simulation {
   private readonly down: Vector = { x: 0, y: 0, z: 0 };
   private readonly bodyLinvel: Vector = { x: 0, y: 0, z: 0 };
   private readonly bodyAngvel: Vector = { x: 0, y: 0, z: 0 };
+  private readonly bodyForward: Vector = { x: 0, y: 0, z: 1 };
   private readonly aeroForce: Vector = { x: 0, y: 0, z: 0 };
   private readonly aeroPoint: Vector = { x: 0, y: 0, z: 0 };
 
@@ -355,6 +357,33 @@ export class RapierVehicleSimulation implements Simulation {
 
   getCarId(): string {
     return this.car.id;
+  }
+
+  /** Copies the state consumed by the race-rules engine into a reusable buffer. */
+  writeRaceSample(out: RaceVehicleSample): void {
+    const translation = this.chassis.translation(this.bodyTranslation);
+    const rotation = this.chassis.rotation(this.bodyRotation);
+    const velocity = this.chassis.linvel(this.bodyLinvel);
+    rotateVector(rotation, 0, 0, 1, this.bodyForward);
+
+    out.tick = this.tick;
+    out.timeSeconds = this.simTimeSeconds;
+    out.position[0] = translation.x;
+    out.position[1] = translation.y;
+    out.position[2] = translation.z;
+    out.forward[0] = this.bodyForward.x;
+    out.forward[1] = this.bodyForward.y;
+    out.forward[2] = this.bodyForward.z;
+    out.speedMs = hypot(velocity.x, velocity.y, velocity.z);
+    for (let index = 0; index < this.wheels.length; index += 1) {
+      const wheel = this.wheels[index];
+      const wheelOut = out.wheels[index];
+      if (!wheel || !wheelOut) {
+        continue;
+      }
+      wheelOut.contact = wheel.contact;
+      wheelOut.surface = wheel.surface;
+    }
   }
 
   getDeterministicState(): VehicleDeterministicState {

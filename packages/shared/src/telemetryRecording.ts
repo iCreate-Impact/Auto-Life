@@ -14,6 +14,7 @@ export const TELEMETRY_WHEEL_STRIDE = TELEMETRY_WHEEL_COUNT;
 
 export const TELEMETRY_SURFACE_CODES = {
   asphalt: 0,
+  wetAsphalt: 6,
   kerb: 1,
   grass: 2,
   dirt: 3,

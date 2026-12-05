@@ -21,6 +21,7 @@ export const TRACK_INTERPOLATION = "centripetal-catmull-rom" as const;
 export type TrackKind = "circuit" | "hillclimb";
 export type TrackSurfaceKind =
   | "asphalt"
+  | "wetAsphalt"
   | "kerb"
   | "grass"
   | "dirt"
@@ -89,11 +90,23 @@ export interface TrackBounds {
   readonly max: Vec3;
 }
 
+export interface TrackPitBox {
+  readonly id: string;
+  readonly sM: number;
+  /** Lateral offset from the racing centreline. Positive is left. */
+  readonly offsetM: number;
+}
+
 export interface TrackPitLane {
   readonly entrySM: number;
   readonly exitSM: number;
   readonly speedLimitKph: number;
   readonly widthM: number;
+  /** Which side of the racing surface the pit lane runs along. */
+  readonly side: TrackSide;
+  /** Lateral offset of the pit-lane centreline from the racing centreline. */
+  readonly offsetM: number;
+  readonly boxes: readonly TrackPitBox[];
 }
 
 export interface TrackRacingLinePoint {

@@ -198,8 +198,19 @@ function addWall(
 export function buildTrackMesh(track: TrackDefinition): TrackMeshSet {
   const sampling = sampleTrackSpline(track.spline, track.closed);
   const samples = sampling.samples;
-  const road = createMutableMesh();
-  addRoad(road, samples);
+
+  // Keep one collider section per authored surface zone. Rapier can then
+  // report the exact surface under each wheel without a second spatial query.
+  const road: TrackMeshSection[] = [];
+  for (const zone of track.surfaces) {
+    const rows = samplesForRange(samples, zone.sStartM, zone.sEndM);
+    if (rows.length < 2) {
+      continue;
+    }
+    const mesh = createMutableMesh();
+    addRoad(mesh, rows);
+    road.push({ surface: zone.surface, mesh: toMeshData(mesh) });
+  }
 
   const kerbs = createMutableMesh();
   for (const kerb of track.kerbs) {
@@ -214,7 +225,7 @@ export function buildTrackMesh(track: TrackDefinition): TrackMeshSet {
   return {
     lengthM: sampling.lengthM,
     samples,
-    road: [{ surface: "asphalt", mesh: toMeshData(road) }],
+    road,
     kerbs: [
       {
         surface: "kerb",
@@ -230,6 +241,67 @@ export function buildTrackMesh(track: TrackDefinition): TrackMeshSet {
   };
 }
 
+function samplesForRange(
+  samples: readonly TrackSample[],
+  startS: number,
+  endS: number,
+): TrackSample[] {
+  const first = samples[0];
+  const last = samples[samples.length - 1];
+  if (!first || !last || endS <= startS) {
+    return [];
+  }
+  if (startS <= first.sM + 1e-6 && endS >= last.sM - 1e-6) {
+    return [...samples];
+  }
+
+  const rows: TrackSample[] = [];
+  rows.push(
+    startS <= first.sM + 1e-6
+      ? first
+      : interpolateSampleAt(samples, startS),
+  );
+  for (const sample of samples) {
+    if (sample.sM > startS + 1e-6 && sample.sM < endS - 1e-6) {
+      rows.push(sample);
+    }
+  }
+  if (endS < last.sM - 1e-6) {
+    rows.push(interpolateSampleAt(samples, endS));
+  } else if (last.sM > (rows[rows.length - 1]?.sM ?? -Infinity) + 1e-6) {
+    rows.push(last);
+  }
+  return rows;
+}
+
+function interpolateSampleAt(
+  samples: readonly TrackSample[],
+  sM: number,
+): TrackSample {
+  let afterIndex = samples.findIndex((sample) => sample.sM >= sM);
+  if (afterIndex < 0) {
+    afterIndex = samples.length - 1;
+  }
+  const after = samples[afterIndex] ?? samples[samples.length - 1];
+  const before = samples[Math.max(0, afterIndex - 1)] ?? after;
+  if (!after || !before) {
+    throw new Error("trackMesh: cannot interpolate an empty sample set.");
+  }
+  const span = after.sM - before.sM;
+  const fraction = span > 1e-9 ? (sM - before.sM) / span : 0;
+  return {
+    sM,
+    positionM: lerpVec3(before.positionM, after.positionM, fraction),
+    tangentM: normalize(
+      lerpVec3(before.tangentM, after.tangentM, fraction),
+    ),
+    widthM: before.widthM + (after.widthM - before.widthM) * fraction,
+    bankingRad:
+      before.bankingRad +
+      (after.bankingRad - before.bankingRad) * fraction,
+  };
+}
+
 export function trackSideSign(side: TrackSide): number {
   return side === "left" ? 1 : -1;
 }
@@ -240,6 +312,14 @@ function add(a: Vec3, b: Vec3): Vec3 {
 
 function scale(value: Vec3, scalar: number): Vec3 {
   return [value[0] * scalar, value[1] * scalar, value[2] * scalar];
+}
+
+function lerpVec3(a: Vec3, b: Vec3, fraction: number): Vec3 {
+  return [
+    a[0] + (b[0] - a[0]) * fraction,
+    a[1] + (b[1] - a[1]) * fraction,
+    a[2] + (b[2] - a[2]) * fraction,
+  ];
 }
 
 function cross(a: Vec3, b: Vec3): Vec3 {

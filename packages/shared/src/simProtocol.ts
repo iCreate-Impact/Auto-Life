@@ -1,9 +1,10 @@
 import type { InputFrame } from "./input";
+import type { SessionSnapshot } from "./session";
 import type { SimReplayRecording, SimReplayResult } from "./simReplay";
 import type { TimedSimSnapshot } from "./simState";
 import type { SimTelemetry } from "./simTelemetry";
 
-export const SIM_PROTOCOL_VERSION = 2;
+export const SIM_PROTOCOL_VERSION = 3;
 
 export type SimStateChannel = "shared" | "message";
 
@@ -97,6 +98,12 @@ export interface SimTelemetryMessage {
   telemetry: SimTelemetry;
 }
 
+export interface SimSessionMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/session";
+  session: SessionSnapshot;
+}
+
 export interface SimRecordingStartedMessage {
   v: typeof SIM_PROTOCOL_VERSION;
   type: "sim/recording-started";
@@ -126,6 +133,7 @@ export type SimToMainMessage =
   | SimStatsMessage
   | SimRenderStateMessage
   | SimTelemetryMessage
+  | SimSessionMessage
   | SimRecordingStartedMessage
   | SimRecordingMessage
   | SimReplayResultMessage

@@ -153,6 +153,47 @@ describe("track definition validation", () => {
     expect(() => validateTrackDefinition(input)).toThrow(/overlap/);
   });
 
+  it("rejects a gap in the surface zones", () => {
+    const input = trackInput();
+    const lengthM = sampleTrackSpline(spline(), true).lengthM;
+    input.surfaces = [
+      { id: "asphalt-a", surface: "asphalt", sStartM: 0, sEndM: lengthM * 0.5 },
+      {
+        id: "asphalt-b",
+        surface: "asphalt",
+        sStartM: lengthM * 0.5 + 10,
+        sEndM: lengthM,
+      },
+    ];
+    expect(() => validateTrackDefinition(input)).toThrow(/gap/);
+  });
+
+  it("rejects a sector chain that does not share gates", () => {
+    const input = trackInput();
+    const sectors = input.sectors as Array<Record<string, unknown>>;
+    sectors[1].startGateId = "start-finish";
+    expect(() => validateTrackDefinition(input)).toThrow(/previous sector/);
+  });
+
+  it("validates pit boxes against the pit-lane side and width", () => {
+    const input = trackInput();
+    const lengthM = sampleTrackSpline(spline(), true).lengthM;
+    input.pitLane = {
+      entrySM: lengthM - 100,
+      exitSM: 50,
+      speedLimitKph: 60,
+      widthM: 10,
+      side: "right",
+      offsetM: 20,
+      boxes: [{ id: "box-1", sM: lengthM - 70, offsetM: 20 }],
+    };
+    expect(() => validateTrackDefinition(input)).toThrow(/outside the pit lane/);
+    (input.pitLane as { boxes: Array<Record<string, unknown>> }).boxes[0].offsetM =
+      -20;
+    const track = validateTrackDefinition(input);
+    expect(track.pitLane?.boxes).toHaveLength(1);
+  });
+
   it("rejects a circuit with separate start and finish gates", () => {
     const input = trackInput();
     const gateList = input.gates as Array<Record<string, unknown>>;

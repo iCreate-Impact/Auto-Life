@@ -11,7 +11,8 @@ import type { QualitySettings } from "./types";
 
 const HORIZON_COLOR = 0xa8c6df;
 const ZENITH_COLOR = 0x3f6fa8;
-const GROUND_TEXTURE_REPEAT = 80;
+const GROUND_TEXTURE_METERS = 6.25;
+const TRACK_GROUND_MARGIN_M = 400;
 const SHADOW_EXTENT_M = 30;
 
 export class TrackEnvironment {
@@ -50,8 +51,23 @@ export class TrackEnvironment {
     scene.add(this.sun.target);
 
     this.groundTexture = createCheckerTexture();
-    const ground = createGround(this.groundTexture);
-    ground.position.y = track ? -0.12 : 0;
+    const groundSizeM = track
+      ? Math.max(
+          track.boundsM.max[0] - track.boundsM.min[0],
+          track.boundsM.max[2] - track.boundsM.min[2],
+          2 * GROUND_TEXTURE_METERS,
+        ) + TRACK_GROUND_MARGIN_M * 2
+      : GROUND_SIZE_M;
+    const ground = createGround(this.groundTexture, groundSizeM);
+    if (track) {
+      ground.position.set(
+        (track.boundsM.min[0] + track.boundsM.max[0]) * 0.5,
+        -0.12,
+        (track.boundsM.min[2] + track.boundsM.max[2]) * 0.5,
+      );
+    } else {
+      ground.position.y = 0;
+    }
     scene.add(ground);
     if (track) {
       scene.add(createTrackVisual(track));
@@ -107,8 +123,9 @@ export class TrackEnvironment {
 
 function createGround(
   texture: THREE.CanvasTexture<GroundCanvas>,
+  sizeM: number,
 ): THREE.Mesh {
-  const geometry = new THREE.PlaneGeometry(GROUND_SIZE_M, GROUND_SIZE_M);
+  const geometry = new THREE.PlaneGeometry(sizeM, sizeM);
   geometry.rotateX(-Math.PI / 2);
 
   const material = new THREE.MeshStandardMaterial({
@@ -116,7 +133,11 @@ function createGround(
     roughness: 0.94,
     metalness: 0,
   });
-  texture.repeat.set(GROUND_TEXTURE_REPEAT, GROUND_TEXTURE_REPEAT);
+  const repeat = Math.max(
+    1,
+    Math.round(sizeM / GROUND_TEXTURE_METERS),
+  );
+  texture.repeat.set(repeat, repeat);
 
   const ground = new THREE.Mesh(geometry, material);
   ground.name = "ground";

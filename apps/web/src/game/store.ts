@@ -7,6 +7,7 @@ import type {
 } from "@auto-life/engine";
 import type {
   QualityTier,
+  SessionSnapshot,
   SimReplayResult,
   SimStateChannel,
   SimStats,
@@ -27,6 +28,7 @@ interface GameStore {
   stats: RenderStats | null;
   simStats: SimStats | null;
   simTelemetry: SimTelemetry | null;
+  simSession: SessionSnapshot | null;
   debugOverlayVisible: boolean;
   forceVectorsVisible: boolean;
   recording: boolean;
@@ -38,6 +40,7 @@ interface GameStore {
   setStats: (stats: RenderStats) => void;
   setSimStats: (stats: SimStats) => void;
   setSimTelemetry: (telemetry: SimTelemetry) => void;
+  setSimSession: (session: SessionSnapshot) => void;
   setTier: (tier: QualityTier) => void;
   setCameraMode: (mode: CameraMode) => void;
   setAssistsEnabled: (enabled: boolean) => void;
@@ -58,6 +61,7 @@ export const useGameStore = create<GameStore>((set) => ({
   stats: null,
   simStats: null,
   simTelemetry: null,
+  simSession: null,
   debugOverlayVisible: false,
   forceVectorsVisible: false,
   recording: false,
@@ -74,6 +78,7 @@ export const useGameStore = create<GameStore>((set) => ({
       stats: null,
       simStats: null,
       simTelemetry: null,
+      simSession: null,
       debugOverlayVisible: false,
       forceVectorsVisible: false,
       recording: false,
@@ -98,6 +103,7 @@ export const useGameStore = create<GameStore>((set) => ({
   setStats: (stats) => set({ stats }),
   setSimStats: (simStats) => set({ simStats }),
   setSimTelemetry: (simTelemetry) => set({ simTelemetry }),
+  setSimSession: (simSession) => set({ simSession }),
   setTier: (tier) => set({ tier }),
   setCameraMode: (cameraMode) => set({ cameraMode }),
   setAssistsEnabled: (assistsEnabled) => set({ assistsEnabled }),

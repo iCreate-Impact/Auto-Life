@@ -5,6 +5,9 @@ import {
   createDefaultSetup,
   createSimTelemetry,
   PROTOTYPE_CAR_DEFINITION,
+  sampleTrackSpline,
+  validateTrackDefinition,
+  type TrackDefinition,
   type TrackSurfaceKind,
 } from "@auto-life/shared";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -67,6 +70,30 @@ describe("track colliders", () => {
     world.free();
   });
 
+  it("creates a separate collider for each surface zone", () => {
+    const splitTrack = splitSurfaceTrack();
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    const { surfaceByColliderHandle } = createTrackColliders(world, splitTrack);
+    world.step();
+    const mesh = buildTrackMesh(splitTrack);
+
+    expect(mesh.road.map((section) => section.surface)).toEqual([
+      "asphalt",
+      "wetAsphalt",
+      "gravel",
+      "grass",
+      "asphalt",
+    ]);
+    expect(castAtS(world, surfaceByColliderHandle, mesh, 150)).toBe(
+      "wetAsphalt",
+    );
+    expect(castAtS(world, surfaceByColliderHandle, mesh, 250)).toBe("gravel");
+    expect(castAtS(world, surfaceByColliderHandle, mesh, 340)).toBe("grass");
+    expect(castAtS(world, surfaceByColliderHandle, mesh, 430)).toBe("asphalt");
+
+    world.free();
+  });
+
   it("keeps the car supported on the sampled track", () => {
     const sim = new RapierVehicleSimulation(CAR, SETUP, undefined, {
       includeWorldObstacles: false,
@@ -104,6 +131,48 @@ describe("track colliders", () => {
     }
   });
 });
+
+function splitSurfaceTrack(): TrackDefinition {
+  const lengthM = sampleTrackSpline(
+    PLACEHOLDER_TRACK.spline,
+    PLACEHOLDER_TRACK.closed,
+  ).lengthM;
+  return validateTrackDefinition({
+    ...PLACEHOLDER_TRACK,
+    id: "test-surface-split",
+    surfaces: [
+      { id: "asphalt-start", surface: "asphalt", sStartM: 0, sEndM: 120 },
+      { id: "wet", surface: "wetAsphalt", sStartM: 120, sEndM: 220 },
+      { id: "gravel", surface: "gravel", sStartM: 220, sEndM: 300 },
+      { id: "grass-zone", surface: "grass", sStartM: 300, sEndM: 380 },
+      {
+        id: "asphalt-return",
+        surface: "asphalt",
+        sStartM: 380,
+        sEndM: lengthM,
+      },
+    ],
+  });
+}
+
+function castAtS(
+  world: RAPIER.World,
+  surfaces: ReadonlyMap<number, TrackSurfaceKind>,
+  mesh: ReturnType<typeof buildTrackMesh>,
+  sM: number,
+): TrackSurfaceKind | null {
+  const sample =
+    mesh.samples.find((candidate) => candidate.sM >= sM) ??
+    mesh.samples[mesh.samples.length - 1];
+  if (!sample) {
+    return null;
+  }
+  return castSurface(world, surfaces, [
+    sample.positionM[0],
+    sample.positionM[1] + 3,
+    sample.positionM[2],
+  ]);
+}
 
 function castSurface(
   world: RAPIER.World,

@@ -13,6 +13,11 @@ interface DebugApi {
   getSimTelemetry: () => {
     wheels: { surfaceTempC: number; pressureKPa: number }[];
   } | null;
+  getSession: () => {
+    phase: string;
+    currentLapNumber: number;
+    currentLapTimeSeconds: number;
+  } | null;
 }
 
 declare global {
@@ -59,6 +64,17 @@ test("boots the main-thread renderer over the message state channel", async ({
   expect(telemetry?.wheels).toHaveLength(4);
   expect(telemetry?.wheels[0]?.surfaceTempC).toBeGreaterThan(0);
   expect(telemetry?.wheels[0]?.pressureKPa).toBeGreaterThan(0);
+
+  await page.waitForFunction(
+    () => window.__AUTO_LIFE_DEBUG__?.getSession()?.phase === "running",
+    undefined,
+    { timeout: 30_000 },
+  );
+  const session = await page.evaluate(
+    () => window.__AUTO_LIFE_DEBUG__?.getSession() ?? null,
+  );
+  expect(session?.currentLapNumber).toBe(1);
+  expect(session?.currentLapTimeSeconds).toBeGreaterThanOrEqual(0);
 
   expect(pageErrors).toEqual([]);
 });

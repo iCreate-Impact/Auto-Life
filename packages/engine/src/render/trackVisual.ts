@@ -17,8 +17,14 @@ export function createTrackVisual(track: TrackDefinition): THREE.Group {
   const mesh = buildTrackMesh(track);
 
   for (const section of mesh.road) {
+    const style = roadStyle(section.surface);
     group.add(
-      createSectionMesh(section, 0x363b42, 0.16, 0.92),
+      createSectionMesh(
+        section,
+        style.color,
+        style.emissiveIntensity,
+        style.roughness,
+      ),
     );
   }
   for (const section of mesh.kerbs) {
@@ -29,6 +35,34 @@ export function createTrackVisual(track: TrackDefinition): THREE.Group {
   }
 
   return group;
+}
+
+interface RoadStyle {
+  readonly color: number;
+  readonly emissiveIntensity: number;
+  readonly roughness: number;
+}
+
+function roadStyle(
+  surface: Parameters<typeof createSectionMesh>[0]["surface"],
+): RoadStyle {
+  switch (surface) {
+    case "wetAsphalt":
+      return { color: 0x1e2b37, emissiveIntensity: 0.06, roughness: 0.45 };
+    case "gravel":
+      return { color: 0x9b8b6a, emissiveIntensity: 0.04, roughness: 1 };
+    case "dirt":
+      return { color: 0x6c583d, emissiveIntensity: 0.03, roughness: 1 };
+    case "grass":
+      return { color: 0x3f6b39, emissiveIntensity: 0.03, roughness: 1 };
+    case "concrete":
+      return { color: 0xa7a49c, emissiveIntensity: 0.08, roughness: 0.86 };
+    case "kerb":
+      return { color: 0xb84b3e, emissiveIntensity: 0.12, roughness: 0.82 };
+    case "asphalt":
+    default:
+      return { color: 0x363b42, emissiveIntensity: 0.16, roughness: 0.92 };
+  }
 }
 
 function createSectionMesh(
