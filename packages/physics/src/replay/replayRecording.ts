@@ -14,6 +14,14 @@ import {
 
 import { RapierVehicleSimulation } from "../sim/RapierVehicleSimulation";
 
+export interface ReplayOptions {
+  /** Must match the spawn used when the input trace was recorded. */
+  readonly spawn?: {
+    readonly positionM: readonly [number, number, number];
+    readonly yawRad: number;
+  };
+}
+
 /**
  * Rebuilds a run from tick 0 and feeds one recorded input frame per tick.
  * This is the same code path used by the worker and by Vitest.
@@ -21,6 +29,7 @@ import { RapierVehicleSimulation } from "../sim/RapierVehicleSimulation";
 export function replayRecording(
   recording: SimReplayRecording,
   track?: TrackDefinition,
+  options: ReplayOptions = {},
 ): SimReplayResult {
   validateRecording(recording);
 
@@ -29,7 +38,11 @@ export function replayRecording(
     recording.car,
     setup,
     undefined,
-    track ? { track } : undefined,
+    track
+      ? options.spawn
+        ? { track, spawn: options.spawn }
+        : { track }
+      : undefined,
   );
   try {
     const initialState = simulation.getDeterministicState();
@@ -67,7 +80,7 @@ export function replayRecording(
   }
 }
 
-function validateRecording(recording: SimReplayRecording): void {
+export function validateRecording(recording: SimReplayRecording): void {
   if (recording.v !== SIM_REPLAY_VERSION) {
     throw new Error(
       `Unsupported replay version: ${recording.v}. ` +

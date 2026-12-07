@@ -26,6 +26,7 @@ interface DriveOptions {
   readonly targetLaps?: number;
   readonly offTrackRangeM?: readonly [number, number];
   readonly oneWheelOffRangeM?: readonly [number, number];
+  readonly wallContactRangeM?: readonly [number, number];
   readonly jumpAtM?: number;
   readonly jumpM?: number;
   readonly lateralM?: number;
@@ -103,6 +104,17 @@ describe("RaceSession on Solaria GP", () => {
     const lap = session.getSnapshot().completedLaps[0];
     expect(lap?.valid).toBe(true);
     expect(lap?.invalidReasons).not.toContain("offTrack");
+  });
+
+  it("invalidates a lap after sustained wall contact", () => {
+    const session = newSession(rules());
+    driveLap(session, SOLARIA_GP, {
+      targetLaps: 1,
+      wallContactRangeM: [2_000, 2_100],
+    });
+    const lap = session.getSnapshot().completedLaps[0];
+    expect(lap?.valid).toBe(false);
+    expect(lap?.invalidReasons).toContain("wallContact");
   });
 
   it("flags a forward progress jump as a shortcut", () => {
@@ -253,7 +265,16 @@ function driveLap(
       wheelSurfaces(distanceM, options),
       sampling,
     );
-    session.step({ ...sample, tick, timeSeconds: tick * SIM_DT_SECONDS });
+    const wallContact =
+      options.wallContactRangeM !== undefined &&
+      distanceM >= options.wallContactRangeM[0] &&
+      distanceM <= options.wallContactRangeM[1];
+    session.step({
+      ...sample,
+      tick,
+      timeSeconds: tick * SIM_DT_SECONDS,
+      wallContact,
+    });
   }
   return { session, steps: maxTicks };
 }
@@ -306,6 +327,7 @@ function sampleAtS(
     ],
     forward: [sample.tangentM[0], sample.tangentM[1], sample.tangentM[2]],
     speedMs: SPEED_MS,
+    wallContact: false,
     wheels,
   };
 }

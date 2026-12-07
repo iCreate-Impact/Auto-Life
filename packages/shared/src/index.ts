@@ -111,6 +111,11 @@ export {
   SOLARIA_GP_CORNER_COUNT,
   SOLARIA_GP_LENGTH_M,
 } from "./tracks/solariaGp";
+export { SOLARIA_PRACTICE_RULES } from "./practiceSession";
+export {
+  createPitBoxSpawn,
+  type TrackSpawnPoint,
+} from "./pitSpawn";
 export { buildTrackMesh } from "./trackMesh";
 export type {
   TrackMeshData,
@@ -153,18 +158,30 @@ export type {
   SessionSnapshot,
 } from "./session";
 export {
+  createGhostId,
   createGhostPoseTrack,
   GHOST_POSE_SAMPLE_HZ,
   GHOST_POSE_TRACK_VERSION,
   GHOST_SCHEMA_VERSION,
   ghostPoseTrackBytes,
+  sampleGhostPose,
 } from "./ghost";
 export type {
   GhostDefinition,
   GhostPoseColumns,
   GhostPoseSample,
+  GhostPoseSampleOut,
   GhostPoseTrack,
 } from "./ghost";
+export {
+  decodeGhostBinary,
+  decodeGhostJson,
+  encodeGhostBinary,
+  encodeGhostJson,
+  validateGhostDefinition,
+} from "./ghostCodec";
+export type { GhostValidationOptions } from "./ghostCodec";
+export { hashTrackDefinition, stableJson } from "./trackHash";
 export {
   createTelemetryLap,
   TELEMETRY_RECORDING_VERSION,

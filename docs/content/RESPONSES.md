@@ -1,5 +1,9 @@
 # A → B handoff and phase status
 
+> Historical note (2026-12-07): this A/B handoff predates the current `main`.
+> The schema, loader, Kestrel assets, ghosts and session UI are now merged.
+> See [`../PHASE1_STATUS.md`](../PHASE1_STATUS.md) for current status.
+
 Status: the schema handoff is merged on `main` (PR #2), and B's content and
 manifest scaffold are merged (PR #3). A is completing the phase work on
 `phase1-core`; coordinate only through this file.

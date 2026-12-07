@@ -1,5 +1,8 @@
 import {
+  sampleGhostPose,
   SOLARIA_GP,
+  type GhostPoseSampleOut,
+  type GhostPoseTrack,
   type QualityTier,
   type SimTelemetry,
 } from "@auto-life/shared";
@@ -7,7 +10,8 @@ import * as THREE from "three/webgpu";
 import { WebGPURenderer } from "three/webgpu";
 
 import { CameraRig } from "./cameraRig";
-import { loadCarVisual } from "./carAsset";
+import { loadCarVisual, type CarAssetLoadProgress } from "./carAsset";
+import { createCarRenderState } from "./carRenderState";
 import type { CarVisualLike } from "./carVisual";
 import { TrackEnvironment } from "./environment";
 import { QUALITY_PRESETS } from "./quality";
@@ -28,7 +32,10 @@ export interface CreateSceneRendererOptions {
   dpr: number;
   tier: QualityTier;
   backend: BackendPreference;
+  onAssetProgress?: (progress: CarAssetLoadProgress) => void;
 }
+
+const GHOST_WHEEL_RADIUS_M = 0.33;
 
 export interface SceneRendererInitResult {
   sceneRenderer: SceneRenderer;
@@ -61,6 +68,17 @@ export class SceneRenderer {
   private quality: QualitySettings;
   private adaptiveScale = 1;
   private readonly tireForceDebug: TireForceDebug;
+  private readonly ghost: CarVisualLike | null;
+  private readonly ghostState = createCarRenderState();
+  private readonly ghostSample: GhostPoseSampleOut = {
+    positionM: [0, 0, 0],
+    rotation: [0, 0, 0, 1],
+    speedMs: 0,
+    gear: 0,
+  };
+  private ghostPoseTrack: GhostPoseTrack | null = null;
+  private ghostStartSimTimeSeconds = 0;
+  private ghostSpinRad = 0;
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -71,13 +89,30 @@ export class SceneRenderer {
     private readonly cameraRig: CameraRig,
     quality: QualitySettings,
     viewport: { widthCssPx: number; heightCssPx: number; dpr: number },
+    ghost: CarVisualLike | null = null,
   ) {
     this.quality = quality;
     this.cssWidthPx = viewport.widthCssPx;
     this.cssHeightPx = viewport.heightCssPx;
     this.dpr = viewport.dpr;
     this.tireForceDebug = new TireForceDebug(car);
+    this.ghost = ghost;
+    if (this.ghost) {
+      this.ghost.group.visible = false;
+    }
     this.applyViewport();
+  }
+
+  setGhostPoseTrack(
+    poseTrack: GhostPoseTrack | null,
+    startSimTimeSeconds: number,
+  ): void {
+    this.ghostPoseTrack = poseTrack;
+    this.ghostStartSimTimeSeconds = startSimTimeSeconds;
+    this.ghostSpinRad = 0;
+    if (!poseTrack && this.ghost) {
+      this.ghost.group.visible = false;
+    }
   }
 
   setViewport(widthCssPx: number, heightCssPx: number, dpr: number): void {
@@ -125,6 +160,44 @@ export class SceneRenderer {
     this.tireForceDebug.update(state);
     this.environment.update(state.position);
     this.cameraRig.update(state, dtSeconds);
+    this.updateGhost(state, dtSeconds);
+  }
+
+  private updateGhost(state: CarRenderState, dtSeconds: number): void {
+    const ghost = this.ghost;
+    const track = this.ghostPoseTrack;
+    if (!ghost || !track) {
+      return;
+    }
+    const elapsedSeconds = state.simTimeSeconds - this.ghostStartSimTimeSeconds;
+    if (elapsedSeconds < 0 || elapsedSeconds > track.durationSeconds) {
+      ghost.group.visible = false;
+      return;
+    }
+    if (!sampleGhostPose(track, elapsedSeconds, this.ghostSample)) {
+      ghost.group.visible = false;
+      return;
+    }
+    ghost.group.visible = true;
+    this.ghostSpinRad +=
+      (this.ghostSample.speedMs * dtSeconds) / GHOST_WHEEL_RADIUS_M;
+    const ghostState = this.ghostState;
+    ghostState.simTimeSeconds = state.simTimeSeconds;
+    ghostState.position[0] = this.ghostSample.positionM[0];
+    ghostState.position[1] = this.ghostSample.positionM[1];
+    ghostState.position[2] = this.ghostSample.positionM[2];
+    ghostState.quaternion[0] = this.ghostSample.rotation[0];
+    ghostState.quaternion[1] = this.ghostSample.rotation[1];
+    ghostState.quaternion[2] = this.ghostSample.rotation[2];
+    ghostState.quaternion[3] = this.ghostSample.rotation[3];
+    ghostState.speedMs = this.ghostSample.speedMs;
+    for (const wheel of ghostState.wheels) {
+      wheel.spinRad = this.ghostSpinRad;
+      wheel.steerRad = 0;
+      wheel.suspensionCompressionM = 0.08;
+      wheel.contact = true;
+    }
+    ghost.update(ghostState);
   }
 
   render(): void {
@@ -186,9 +259,16 @@ export async function initSceneRenderer(
     const environment = new TrackEnvironment(scene, SOLARIA_GP);
     environment.applyQuality(quality);
 
-    const loadedCar = await loadCarVisual(renderer);
+    const loadedCar = await loadCarVisual(renderer, {
+      onProgress: options.onAssetProgress,
+    });
     const car = loadedCar.visual;
     scene.add(car.group);
+
+    const ghostLoaded = await loadCarVisual(renderer);
+    const ghost = ghostLoaded.visual;
+    styleGhostVisual(ghost);
+    scene.add(ghost.group);
 
     const cameraRig = new CameraRig(camera);
     const sceneRenderer = new SceneRenderer(
@@ -204,6 +284,7 @@ export async function initSceneRenderer(
         heightCssPx: options.heightCssPx,
         dpr: options.dpr,
       },
+      ghost,
     );
 
     return {
@@ -284,6 +365,34 @@ async function createRenderer(
     renderer,
     backend: backend.isWebGPUBackend ? "webgpu" : "webgl2",
   };
+}
+
+function styleGhostVisual(visual: CarVisualLike): void {
+  visual.group.visible = false;
+  visual.group.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) {
+      return;
+    }
+    object.castShadow = false;
+    object.receiveShadow = false;
+    const materials = Array.isArray(object.material)
+      ? object.material
+      : [object.material];
+    const ghostMaterials = materials.map((material) => {
+      const clone = material.clone();
+      clone.transparent = true;
+      clone.opacity = 0.38;
+      clone.depthWrite = false;
+      if ("color" in clone && clone.color instanceof THREE.Color) {
+        clone.color.setHex(0x70a8ff);
+      }
+      return clone;
+    });
+    object.material = Array.isArray(object.material)
+      ? ghostMaterials
+      : (ghostMaterials[0] ?? object.material);
+    object.renderOrder = 2;
+  });
 }
 
 function disposeScene(scene: THREE.Scene): void {

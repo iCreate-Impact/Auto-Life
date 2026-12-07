@@ -45,6 +45,13 @@ export function startRenderWorker(scope: RenderWorkerScope): void {
             dpr: message.dpr,
             tier: message.tier,
             backend: message.backend,
+            onAssetProgress: (progress) => {
+              scope.postMessage({
+                v: RENDER_PROTOCOL_VERSION,
+                type: "render/asset-progress",
+                progress,
+              });
+            },
           });
           sceneRenderer = result.sceneRenderer;
           stateChannel = message.stateBuffer ? "shared" : "message";
@@ -113,6 +120,13 @@ export function startRenderWorker(scope: RenderWorkerScope): void {
       }
       case "render/debug": {
         sceneRenderer?.setForceVectorsVisible(message.forceVectors);
+        break;
+      }
+      case "render/ghost": {
+        sceneRenderer?.setGhostPoseTrack(
+          message.poseTrack,
+          message.startSimTimeSeconds,
+        );
         break;
       }
       case "render/dispose": {

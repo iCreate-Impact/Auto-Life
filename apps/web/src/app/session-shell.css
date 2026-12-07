@@ -1,0 +1,175 @@
+/* Phase 1 session flow */
+.runtime-badge {
+  position: absolute;
+  left: 1rem;
+  bottom: 1rem;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: rgba(6, 10, 14, 0.58);
+  padding: 0.4rem 0.7rem;
+  color: rgba(237, 242, 247, 0.68);
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.62rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  pointer-events: none;
+  backdrop-filter: blur(10px);
+}
+
+.asset-progress {
+  margin-top: 1.4rem;
+}
+
+.asset-progress-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.asset-progress-head b {
+  color: var(--accent);
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  text-transform: uppercase;
+}
+
+.loading-bar {
+  position: relative;
+  height: 0.38rem;
+  margin-top: 0.55rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.loading-bar > span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #bfd93d, var(--accent));
+  transition: width 180ms ease-out;
+}
+
+.loading-bar.indeterminate > span {
+  width: 35%;
+  animation: loading-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes loading-slide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(300%); }
+}
+
+.session-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  overflow: auto;
+  padding: clamp(1.25rem, 4vw, 3.5rem);
+  background:
+    radial-gradient(circle at 78% 6%, rgba(67, 95, 125, 0.32), transparent 38rem),
+    linear-gradient(150deg, rgba(5, 8, 11, 0.88), rgba(8, 11, 15, 0.96));
+  backdrop-filter: blur(7px);
+}
+
+.session-screen h1 {
+  font-size: clamp(2rem, 5vw, 3.8rem);
+  line-height: 0.98;
+}
+
+.session-screen-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: clamp(1rem, 2.5vw, 2rem);
+}
+
+.link-button,
+.primary-button,
+.secondary-button {
+  appearance: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+.link-button {
+  background: none;
+  color: var(--muted);
+  padding: 0.2rem 0;
+  font-size: 0.85rem;
+}
+
+.link-button:hover {
+  color: var(--accent);
+}
+
+.primary-button,
+.secondary-button {
+  min-height: 2.7rem;
+  border-radius: 999px;
+  padding: 0.7rem 1.25rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.primary-button {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.secondary-button {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+}
+
+.primary-button:hover,
+.secondary-button:hover {
+  filter: brightness(1.08);
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.tag,
+.valid-chip,
+.invalid-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tag {
+  border: 1px solid rgba(232, 255, 89, 0.32);
+  background: rgba(232, 255, 89, 0.08);
+  color: var(--accent);
+}
+
+.valid-chip {
+  background: rgba(120, 224, 152, 0.13);
+  color: #7fe0a0;
+}
+
+.invalid-chip {
+  background: rgba(255, 110, 110, 0.12);
+  color: #ff9090;
+}
+

@@ -68,6 +68,33 @@ describe("track colliders", () => {
     world.free();
   });
 
+  it("adds a drivable pit ribbon and identifies wall colliders", () => {
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    const { surfaceByColliderHandle, wallColliderHandles } =
+      createTrackColliders(world, SOLARIA_GP);
+    world.step();
+    const mesh = buildTrackMesh(SOLARIA_GP);
+    expect(wallColliderHandles.size).toBeGreaterThan(0);
+    expect(
+      [...wallColliderHandles].every(
+        (handle) => surfaceByColliderHandle.get(handle) === "concrete",
+      ),
+    ).toBe(true);
+
+    const pit = mesh.pitLane[0];
+    expect(pit).toBeTruthy();
+    if (pit && pit.mesh.positions.length >= 3) {
+      const x = pit.mesh.positions[0] ?? 0;
+      const y = pit.mesh.positions[1] ?? 0;
+      const z = pit.mesh.positions[2] ?? 0;
+      expect(castSurface(world, surfaceByColliderHandle, [x, y + 3, z])).toBe(
+        "concrete",
+      );
+    }
+    expect(mesh.pitBoxes[0]?.mesh.indices.length).toBeGreaterThan(0);
+    world.free();
+  });
+
   it("supports elevation-aware runoff and a bounds-sized fallback", () => {
     const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     const { surfaceByColliderHandle } = createTrackColliders(world, SOLARIA_GP);

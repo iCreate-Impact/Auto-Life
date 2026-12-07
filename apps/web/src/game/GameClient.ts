@@ -8,6 +8,9 @@ import {
   type RenderStats,
 } from "@auto-life/engine";
 import type {
+  CarSetup,
+  GhostDefinition,
+  GhostPoseTrack,
   InputFrame,
   QualityTier,
   SessionSnapshot,
@@ -17,7 +20,21 @@ import type {
   SimTelemetry,
   TimedSimSnapshot,
 } from "@auto-life/shared";
+import { SOLARIA_GP, validateGhostDefinition } from "@auto-life/shared";
 
+import { setGameControls, type GameControls } from "./controls";
+import { ghostDeltaAtPosition } from "./ghostDelta";
+import {
+  downloadGhostBlob,
+  deleteGhost,
+  exportGhostBinary,
+  exportGhostJson,
+  findBestGhost,
+  importGhostFile,
+  listGhosts,
+  loadGhost,
+  saveGhost,
+} from "./ghostStorage";
 import {
   SimInputController,
   type SimInputDebugState,
@@ -45,6 +62,16 @@ export interface AutoLifeDebugApi {
   replayRecordingJson: (json: string) => void;
   getLastRecording: () => SimReplayRecording | null;
   getLastReplayResult: () => SimReplayResult | null;
+  getBestGhost: () => GhostDefinition | null;
+  getGhosts: () => Promise<GhostDefinition[]>;
+  loadGhostById: (id: string) => Promise<void>;
+  exportBestGhost: (format: "json" | "binary") => Promise<void>;
+  importGhostFile: (file: File) => Promise<void>;
+  startSession: (setup?: CarSetup) => void;
+  pauseSession: () => void;
+  resumeSession: () => void;
+  restartSession: () => void;
+  finishSession: () => void;
 }
 
 declare global {
@@ -60,8 +87,14 @@ export class GameClient {
   private inputController: SimInputController | null = null;
   private latestStats: RenderStats | null = null;
   private latestSimStats: SimStats | null = null;
+  private lastHudUpdateMs = 0;
   private latestRecording: SimReplayRecording | null = null;
+  private bestGhost: GhostDefinition | null = null;
+  private ghostPoseTrack: GhostPoseTrack | null = null;
+  private ghostLapNumber: number | null = null;
+  private ghostSessionPhase: SessionSnapshot["phase"] | null = null;
   private debugApi: AutoLifeDebugApi | null = null;
+  private controls: GameControls | null = null;
   private disposed = false;
 
   constructor(container: HTMLElement) {
@@ -83,6 +116,10 @@ export class GameClient {
       delete window.__AUTO_LIFE_DEBUG__;
     }
     this.debugApi = null;
+    if (this.controls) {
+      setGameControls(null);
+      this.controls = null;
+    }
     this.inputController?.dispose();
     this.inputController = null;
     this.host?.dispose();
@@ -120,6 +157,13 @@ export class GameClient {
           },
           onRenderState: (snapshot) => {
             this.host?.pushSimRenderState(snapshot);
+            if (
+              !this.disposed &&
+              snapshot.publishedAtEpochMs - this.lastHudUpdateMs >= 33
+            ) {
+              this.lastHudUpdateMs = snapshot.publishedAtEpochMs;
+              useGameStore.getState().setHudSpeed(snapshot.speedMs);
+            }
           },
           onTelemetry: (telemetry) => {
             if (this.disposed) {
@@ -133,6 +177,15 @@ export class GameClient {
               return;
             }
             useGameStore.getState().setSimSession(session);
+            this.updateGhostDelta(session);
+            if (
+              this.ghostLapNumber !== session.currentLapNumber ||
+              this.ghostSessionPhase !== session.phase
+            ) {
+              this.ghostLapNumber = session.currentLapNumber;
+              this.ghostSessionPhase = session.phase;
+              this.syncGhostStart();
+            }
           },
           onRecordingStarted: () => {
             if (this.disposed) {
@@ -156,13 +209,35 @@ export class GameClient {
             }
             useGameStore.getState().setLastReplayResult(result);
           },
-          onError: (message) => {
+          onGhostCandidate: (ghost) => {
+            void this.handleGhostCandidate(ghost);
+          },
+          onGhostPose: (ghostId, poseTrack, replay) => {
             if (this.disposed) {
               return;
             }
-            useGameStore.getState().setError(message);
-            this.host?.dispose();
-            this.host = null;
+            if (this.bestGhost && this.bestGhost.id !== ghostId) {
+              return;
+            }
+            this.ghostPoseTrack = poseTrack;
+            this.ghostLapNumber = null;
+            useGameStore.getState().setGhostPose(poseTrack, replay);
+            this.syncGhostStart();
+          },
+          onError: (message, fatal) => {
+            if (this.disposed) {
+              return;
+            }
+            if (fatal) {
+              useGameStore.getState().setError(message);
+              this.host?.dispose();
+              this.host = null;
+            } else {
+              useGameStore.getState().setNotice(message);
+              if (message.startsWith("Ghost")) {
+                useGameStore.getState().setGhostStatus("error");
+              }
+            }
           },
         },
       });
@@ -188,8 +263,16 @@ export class GameClient {
             }
           },
           onError: (message) => {
+            if (this.disposed) {
+              return;
+            }
+            useGameStore.getState().setError(message);
+            this.host?.dispose();
+            this.host = null;
+          },
+          onAssetProgress: (progress) => {
             if (!this.disposed) {
-              useGameStore.getState().setError(message);
+              useGameStore.getState().setAssetProgress(progress);
             }
           },
         },
@@ -224,6 +307,7 @@ export class GameClient {
       }
 
       this.installDebugApi(host.readyInfo);
+      void this.loadBestStoredGhost();
 
       console.info("[auto-life] simulation ready", {
         channel: sim.readyInfo.channel,
@@ -280,6 +364,29 @@ export class GameClient {
       this.host?.setForceVectorsVisible(visible);
       return;
     }
+    if (event.code === "Escape") {
+      const session = store.simSession;
+      if (session?.phase === "running" || session?.phase === "countdown") {
+        event.preventDefault();
+        this.sim?.pauseSession();
+        return;
+      }
+      if (session?.phase === "paused") {
+        event.preventDefault();
+        this.sim?.resumeSession();
+        return;
+      }
+    }
+    if (
+      event.code === "KeyR" &&
+      (store.simSession?.phase === "countdown" ||
+        store.simSession?.phase === "running" ||
+        store.simSession?.phase === "paused")
+    ) {
+      // Debug recording rebuilds the simulation; never do that mid-session.
+      event.preventDefault();
+      return;
+    }
     if (event.code === "KeyR") {
       event.preventDefault();
       if (store.recording) {
@@ -304,6 +411,106 @@ export class GameClient {
     store.setCameraMode(nextMode);
     this.host?.setCameraMode(nextMode);
   };
+
+  private async loadBestStoredGhost(): Promise<void> {
+    try {
+      const best = await findBestGhost(SOLARIA_GP.id);
+      if (!best || this.disposed) {
+        return;
+      }
+      validateGhostDefinition(best, { track: SOLARIA_GP });
+      this.bestGhost = best;
+      useGameStore.getState().setGhostCandidate(best);
+      useGameStore.getState().setGhostStatus("loading");
+      this.sim?.loadGhost(best);
+    } catch (error) {
+      console.warn("[ghost] could not load the stored best ghost", error);
+      useGameStore.getState().setGhostStatus("error");
+    }
+  }
+
+  private async handleGhostCandidate(ghost: GhostDefinition): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
+    const currentBest = this.bestGhost?.lap.lapTimeSeconds ?? Infinity;
+    const candidateTime = ghost.lap.lapTimeSeconds ?? Infinity;
+    if (candidateTime >= currentBest) {
+      return;
+    }
+    try {
+      await saveGhost(ghost);
+      if (this.disposed) {
+        return;
+      }
+      this.bestGhost = ghost;
+      useGameStore.getState().setGhostCandidate(ghost);
+      const phase = useGameStore.getState().simSession?.phase;
+      if (
+        phase === "countdown" ||
+        phase === "running" ||
+        phase === "paused"
+      ) {
+        // Replaying a ghost blocks the worker; never do it mid-lap. The ghost
+        // is loaded at the next start/restart instead.
+        useGameStore.getState().setGhostStatus("idle");
+        return;
+      }
+      useGameStore.getState().setGhostStatus("loading");
+      this.sim?.loadGhost(ghost);
+    } catch (error) {
+      console.warn("[ghost] could not persist the new best lap", error);
+      useGameStore.getState().setGhostStatus("error");
+    }
+  }
+
+  private syncGhostStart(): void {
+    if (!this.ghostPoseTrack || !this.host) {
+      return;
+    }
+    const session = useGameStore.getState().simSession;
+    const snapshot = this.sim?.getLatestSnapshot() ?? null;
+    if (!snapshot || !session) {
+      this.host.setGhostPoseTrack(this.ghostPoseTrack, Infinity);
+      return;
+    }
+    const running =
+      (session.phase === "running" ||
+        (session.phase === "paused" &&
+          session.currentLapTimeSeconds > 0)) &&
+      !session.currentLapInvalidReasons.includes("outLap") &&
+      !session.currentLapInvalidReasons.includes("inLap");
+    const startSimTimeSeconds = running
+      ? snapshot.simTimeSeconds - session.currentLapTimeSeconds
+      : Infinity;
+    this.host.setGhostPoseTrack(
+      this.ghostPoseTrack,
+      startSimTimeSeconds,
+    );
+  }
+
+  private updateGhostDelta(session: SessionSnapshot): void {
+    if (
+      !this.ghostPoseTrack ||
+      session.phase !== "running" ||
+      session.currentLapInvalidReasons.includes("outLap") ||
+      session.currentLapInvalidReasons.includes("inLap")
+    ) {
+      useGameStore.getState().setGhostDelta(null);
+      return;
+    }
+    const snapshot = this.sim?.getLatestSnapshot() ?? null;
+    if (!snapshot) {
+      useGameStore.getState().setGhostDelta(null);
+      return;
+    }
+    const delta = ghostDeltaAtPosition(
+      this.ghostPoseTrack,
+      snapshot.position,
+      session.currentLapTimeSeconds,
+    );
+    useGameStore.getState().setGhostDelta(delta);
+  }
 
   private installDebugApi(readyInfo: RenderReadyInfo): void {
     this.debugApi = {
@@ -346,7 +553,116 @@ export class GameClient {
       getLastRecording: () => this.latestRecording,
       getLastReplayResult: () =>
         useGameStore.getState().lastReplayResult,
+      getBestGhost: () => this.bestGhost,
+      getGhosts: () => listGhosts(SOLARIA_GP.id),
+      loadGhostById: async (id) => {
+        const ghost = await loadGhost(id);
+        if (!ghost) {
+          throw new Error(`Ghost ${id} was not found.`);
+        }
+        validateGhostDefinition(ghost, { track: SOLARIA_GP });
+        this.bestGhost = ghost;
+        useGameStore.getState().setGhostCandidate(ghost);
+        useGameStore.getState().setGhostStatus("loading");
+        this.sim?.loadGhost(ghost);
+      },
+      exportBestGhost: async (format) => {
+        if (!this.bestGhost) {
+          throw new Error("No best ghost is loaded.");
+        }
+        const blob =
+          format === "json"
+            ? await exportGhostJson(this.bestGhost)
+            : await exportGhostBinary(this.bestGhost);
+        downloadGhostBlob(
+          blob,
+          `auto-life-${this.bestGhost.trackId}-lap${this.bestGhost.lap.lapNumber}.${format === "json" ? "json" : "alghost"}`,
+        );
+      },
+      importGhostFile: async (file) => {
+        const ghost = await importGhostFile(file);
+        validateGhostDefinition(ghost, { track: SOLARIA_GP });
+        await saveGhost(ghost);
+        this.bestGhost = ghost;
+        useGameStore.getState().setGhostCandidate(ghost);
+        useGameStore.getState().setGhostStatus("loading");
+        this.sim?.loadGhost(ghost);
+      },
+      startSession: (setup) => this.sim?.startSession(setup),
+      pauseSession: () => this.sim?.pauseSession(),
+      resumeSession: () => this.sim?.resumeSession(),
+      restartSession: () => this.sim?.restartSession(),
+      finishSession: () => this.sim?.finishSession(),
     };
+    this.controls = {
+      startSession: (setup) => {
+        if (this.bestGhost) {
+          this.sim?.loadGhost(this.bestGhost);
+        }
+        this.sim?.startSession(setup);
+      },
+      pauseSession: () => this.sim?.pauseSession(),
+      resumeSession: () => this.sim?.resumeSession(),
+      restartSession: () => {
+        if (this.bestGhost) {
+          this.sim?.loadGhost(this.bestGhost);
+        }
+        this.sim?.restartSession();
+      },
+      finishSession: () => this.sim?.finishSession(),
+      setAssistsEnabled: (enabled) => {
+        this.inputController?.setAssistsEnabled(enabled);
+        useGameStore.getState().setAssistsEnabled(enabled);
+      },
+      setCameraMode: (mode) => {
+        this.host?.setCameraMode(mode);
+        useGameStore.getState().setCameraMode(mode);
+      },
+      loadGhostById: async (id) => {
+        const ghost = await loadGhost(id);
+        if (!ghost) {
+          throw new Error(`Ghost ${id} was not found.`);
+        }
+        validateGhostDefinition(ghost, { track: SOLARIA_GP });
+        this.bestGhost = ghost;
+        useGameStore.getState().setGhostCandidate(ghost);
+        useGameStore.getState().setGhostStatus("loading");
+        this.sim?.loadGhost(ghost);
+      },
+      listGhosts: () => listGhosts(SOLARIA_GP.id),
+      deleteGhostById: async (id) => {
+        await deleteGhost(id);
+        if (this.bestGhost?.id === id) {
+          this.bestGhost = null;
+          useGameStore.getState().setGhostCandidate(null);
+          useGameStore.getState().setGhostPose(null, null);
+          this.host?.setGhostPoseTrack(null, Infinity);
+        }
+      },
+      importGhostFile: async (file) => {
+        const ghost = await importGhostFile(file);
+        validateGhostDefinition(ghost, { track: SOLARIA_GP });
+        await saveGhost(ghost);
+        this.bestGhost = ghost;
+        useGameStore.getState().setGhostCandidate(ghost);
+        useGameStore.getState().setGhostStatus("loading");
+        this.sim?.loadGhost(ghost);
+      },
+      exportBestGhost: async (format) => {
+        if (!this.bestGhost) {
+          throw new Error("No best ghost is loaded.");
+        }
+        const blob =
+          format === "json"
+            ? await exportGhostJson(this.bestGhost)
+            : await exportGhostBinary(this.bestGhost);
+        downloadGhostBlob(
+          blob,
+          `auto-life-${this.bestGhost.trackId}-lap${this.bestGhost.lap.lapNumber}.${format === "json" ? "json" : "alghost"}`,
+        );
+      },
+    };
+    setGameControls(this.controls);
     window.__AUTO_LIFE_DEBUG__ = this.debugApi;
   }
 }

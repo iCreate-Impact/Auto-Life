@@ -1,6 +1,6 @@
 /** Versioned lap and sector timing records. Times are seconds. */
 
-export const LAP_SCHEMA_VERSION = 1;
+export const LAP_SCHEMA_VERSION = 2;
 
 export type LapInvalidReason =
   | "offTrack"
@@ -22,7 +22,7 @@ export interface SectorTime {
 }
 
 export interface LapSummary {
-  readonly schemaVersion: 1;
+  readonly schemaVersion: 2;
   readonly lapNumber: number;
   readonly trackId: string;
   readonly trackRevision: number;
@@ -33,6 +33,8 @@ export interface LapSummary {
   readonly valid: boolean;
   readonly invalidReasons: readonly LapInvalidReason[];
   readonly topSpeedMs: number;
+  /** Simulation tick at which this lap's timing window began. */
+  readonly startTick: number;
   readonly finishTick: number | null;
 }
 

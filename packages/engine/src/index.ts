@@ -1,4 +1,5 @@
 export { createRenderHost } from "./render/createRenderHost";
+export type { CarAssetLoadProgress } from "./render/carAsset";
 export { detectInitialQualityTier, isQualityTier } from "./render/quality";
 export type {
   CreateRenderHostOptions,

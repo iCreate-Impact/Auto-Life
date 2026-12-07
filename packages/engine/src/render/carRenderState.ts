@@ -7,6 +7,7 @@ const INITIAL_COMPRESSION_M = 0.08;
 export function createCarRenderState(): CarRenderState {
   const halfYaw = CAR_SPAWN.yawRad * 0.5;
   return {
+    simTimeSeconds: 0,
     position: [
       CAR_SPAWN.positionM[0],
       CAR_SPAWN.positionM[1],

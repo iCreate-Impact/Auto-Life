@@ -11,6 +11,7 @@ import {
   type RenderHost,
 } from "./RenderHost";
 import type {
+  GhostPoseTrack,
   QualityTier,
   SimTelemetry,
   TimedSimSnapshot,
@@ -99,6 +100,21 @@ export class WorkerRenderHost implements RenderHost {
       v: RENDER_PROTOCOL_VERSION,
       type: "render/debug",
       forceVectors: visible,
+    } satisfies MainToRenderMessage);
+  }
+
+  setGhostPoseTrack(
+    poseTrack: GhostPoseTrack | null,
+    startSimTimeSeconds: number,
+  ): void {
+    if (!this.ready || this.disposed) {
+      return;
+    }
+    this.worker.postMessage({
+      v: RENDER_PROTOCOL_VERSION,
+      type: "render/ghost",
+      poseTrack,
+      startSimTimeSeconds,
     } satisfies MainToRenderMessage);
   }
 
@@ -217,6 +233,10 @@ export class WorkerRenderHost implements RenderHost {
         }
         this.resolveReady(message.info);
         this.attachResizeHandling();
+        break;
+      }
+      case "render/asset-progress": {
+        this.options.callbacks.onAssetProgress?.(message.progress);
         break;
       }
       case "render/stats": {

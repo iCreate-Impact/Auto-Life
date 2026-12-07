@@ -1,5 +1,9 @@
 # Phase 2b Report: Solaria GP and Race Rules
 
+> Historical note (2026-12-07): the code is now merged on `main` and the
+> loader/manifest are complete. This report describes the state when M2b stopped
+> for review; see [`PHASE1_STATUS.md`](./PHASE1_STATUS.md) for current status.
+
 Status: **M2b is implemented and stopped for review.** M2a is committed as
 `2b9e77e`; the M2b code commit is `e537262`. The local branch has not been
 pushed, and the earlier M2a push attempt was rejected with HTTP 403.

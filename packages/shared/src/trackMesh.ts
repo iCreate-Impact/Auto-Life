@@ -10,6 +10,7 @@ import type { Vec3 } from "./carDefinition";
 import type {
   TrackDefinition,
   TrackKerb,
+  TrackPitLane,
   TrackSide,
   TrackSurfaceKind,
   TrackWall,
@@ -44,6 +45,10 @@ export interface TrackMeshSet {
    * so running wide on the hillside does not fall through to the flat slab.
    */
   readonly runoff: readonly TrackRunoffSection[];
+  /** Drivable pit-lane ribbon, split at the start/finish wrap when needed. */
+  readonly pitLane: readonly TrackMeshSection[];
+  /** Painted pit-box rectangles laid on top of the pit-lane ribbon. */
+  readonly pitBoxes: readonly TrackMeshSection[];
   readonly samples: readonly TrackSample[];
 }
 
@@ -53,6 +58,10 @@ const RUNOFF_TEXTURE_METERS = 4;
 const RUNOFF_SHOULDER_WIDTH_M = 2;
 const RUNOFF_GRASS_WIDTH_M = 8;
 const RUNOFF_EDGE_DROP_M = 0.02;
+const PIT_SURFACE_LIFT_M = 0.015;
+const PIT_BOX_SURFACE_LIFT_M = 0.025;
+const PIT_BOX_HALF_LENGTH_M = 4;
+const PIT_BOX_HALF_WIDTH_M = 2.25;
 const UP: Vec3 = [0, 1, 0];
 
 interface MutableMesh {
@@ -166,6 +175,91 @@ function addRunoff(
       mesh.indices.push(inner, outer, nextInner);
       mesh.indices.push(outer, nextOuter, nextInner);
     }
+  }
+}
+
+function addPitLane(
+  mesh: MutableMesh,
+  samples: readonly TrackSample[],
+  pitLane: TrackPitLane,
+): void {
+  const lengthM = samples[samples.length - 1]?.sM ?? 0;
+  const ranges =
+    pitLane.entrySM <= pitLane.exitSM
+      ? [[pitLane.entrySM, pitLane.exitSM]]
+      : [
+          [pitLane.entrySM, lengthM],
+          [0, pitLane.exitSM],
+        ];
+  for (const range of ranges) {
+    const [startS, endS] = range;
+    if (startS === undefined || endS === undefined || endS <= startS) {
+      continue;
+    }
+    const rows = samplesForRange(samples, startS, endS);
+    addOffsetStrip(
+      mesh,
+      rows,
+      trackSideSign(pitLane.side) * pitLane.offsetM,
+      pitLane.widthM,
+      PIT_SURFACE_LIFT_M,
+    );
+  }
+}
+
+function addPitBoxes(
+  mesh: MutableMesh,
+  samples: readonly TrackSample[],
+  pitLane: TrackPitLane,
+): void {
+  const lengthM = samples[samples.length - 1]?.sM ?? 0;
+  for (const box of pitLane.boxes) {
+    const startS = Math.max(0, box.sM - PIT_BOX_HALF_LENGTH_M);
+    const endS = Math.min(lengthM, box.sM + PIT_BOX_HALF_LENGTH_M);
+    if (endS <= startS) {
+      continue;
+    }
+    const rows = samplesForRange(samples, startS, endS);
+    addOffsetStrip(
+      mesh,
+      rows,
+      box.offsetM,
+      PIT_BOX_HALF_WIDTH_M * 2,
+      PIT_BOX_SURFACE_LIFT_M,
+    );
+  }
+}
+
+function addOffsetStrip(
+  mesh: MutableMesh,
+  samples: readonly TrackSample[],
+  centreOffsetM: number,
+  widthM: number,
+  liftM: number,
+): void {
+  const halfWidthM = widthM * 0.5;
+  const baseIndex = mesh.positions.length / 3;
+  for (const sample of samples) {
+    const frame = frameAt(sample);
+    const centre = add(
+      sample.positionM,
+      scale(frame.left, centreOffsetM),
+    );
+    const left = add(centre, scale(frame.left, halfWidthM));
+    const right = add(centre, scale(frame.left, -halfWidthM));
+    mesh.positions.push(left[0], left[1] + liftM, left[2]);
+    mesh.positions.push(right[0], right[1] + liftM, right[2]);
+    const v = sample.sM / 4;
+    mesh.uvs.push(0, v, 1, v);
+  }
+
+  for (let row = 0; row < samples.length - 1; row += 1) {
+    const left = baseIndex + row * 2;
+    const right = left + 1;
+    const nextLeft = left + 2;
+    const nextRight = left + 3;
+    mesh.indices.push(left, nextLeft, right);
+    mesh.indices.push(right, nextLeft, nextRight);
   }
 }
 
@@ -325,11 +419,30 @@ export function buildTrackMesh(track: TrackDefinition): TrackMeshSet {
     addWall(walls, samples, wall);
   }
 
+  const pitLane = createMutableMesh();
+  const pitBoxes = createMutableMesh();
+  if (track.pitLane) {
+    addPitLane(pitLane, samples, track.pitLane);
+    addPitBoxes(pitBoxes, samples, track.pitLane);
+  }
+
   return {
     lengthM: sampling.lengthM,
     samples,
     road,
     runoff,
+    pitLane: [
+      {
+        surface: "concrete",
+        mesh: toMeshData(pitLane),
+      },
+    ],
+    pitBoxes: [
+      {
+        surface: "concrete",
+        mesh: toMeshData(pitBoxes),
+      },
+    ],
     kerbs: [
       {
         surface: "kerb",

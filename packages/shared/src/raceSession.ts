@@ -17,6 +17,8 @@ export interface RaceVehicleSample {
   position: [number, number, number];
   forward: [number, number, number];
   speedMs: number;
+  /** True while the chassis collider is in contact with an authored wall. */
+  wallContact: boolean;
   wheels: RaceWheelSample[];
 }
 
@@ -56,6 +58,7 @@ export function createRaceVehicleSample(): RaceVehicleSample {
     position: [0, 0, 0],
     forward: [0, 0, 1],
     speedMs: 0,
+    wallContact: false,
     wheels: Array.from({ length: 4 }, () => ({
       contact: false,
       surface: "asphalt" as TrackSurfaceKind,
@@ -86,6 +89,7 @@ export class RaceSession {
   private lapStartSessionTime = 0;
   private sectorStartSessionTime = 0;
   private lapNumber = 1;
+  private lapStartTick = 0;
   private sectorIndex = 1;
   private nextTargetIndex = 0;
   private previousSM: number | null = null;
@@ -93,6 +97,7 @@ export class RaceSession {
   private lapStartCumulativeS = 0;
   private topSpeedMs = 0;
   private offTrackSeconds = 0;
+  private wallContactSeconds = 0;
   private wrongWaySeconds = 0;
   private pitSpeedingSeconds = 0;
   private offTrack = false;
@@ -158,6 +163,7 @@ export class RaceSession {
     this.lapStartSessionTime = 0;
     this.sectorStartSessionTime = 0;
     this.lapNumber = 1;
+    this.lapStartTick = 0;
     this.sectorIndex = 1;
     this.nextTargetIndex = 0;
     this.previousSM = null;
@@ -165,6 +171,7 @@ export class RaceSession {
     this.lapStartCumulativeS = 0;
     this.topSpeedMs = 0;
     this.offTrackSeconds = 0;
+    this.wallContactSeconds = 0;
     this.wrongWaySeconds = 0;
     this.pitSpeedingSeconds = 0;
     this.offTrack = false;
@@ -292,12 +299,25 @@ export class RaceSession {
     return this.setupHash;
   }
 
+  getPhase(): SessionPhase {
+    return this.phase;
+  }
+
+  getCompletedLapCount(): number {
+    return this.completedLaps.length;
+  }
+
+  getLatestCompletedLap(): LapSummary | null {
+    return this.completedLaps[this.completedLaps.length - 1] ?? null;
+  }
+
   private enterRunning(): void {
     this.phase = "running";
     this.countdownRemainingSeconds = 0;
     this.sessionTimeSeconds = 0;
     this.lapStartSessionTime = 0;
     this.sectorStartSessionTime = 0;
+    this.lapStartTick = Math.max(0, this.lastTick);
     this.previousSM = null;
     this.cumulativeS = 0;
     this.lapStartCumulativeS = 0;
@@ -307,6 +327,7 @@ export class RaceSession {
     this.currentInvalidReasons = [];
     this.topSpeedMs = 0;
     this.offTrackSeconds = 0;
+    this.wallContactSeconds = 0;
     this.wrongWaySeconds = 0;
     this.pitSpeedingSeconds = 0;
     this.lapStartedInPitLane = false;
@@ -329,6 +350,18 @@ export class RaceSession {
       }
     } else {
       this.offTrackSeconds = 0;
+    }
+
+    if (sample.wallContact) {
+      this.wallContactSeconds += dtSeconds;
+      if (
+        this.wallContactSeconds >
+        this.rules.trackLimits.maxWallContactSeconds
+      ) {
+        this.addReason("wallContact");
+      }
+    } else {
+      this.wallContactSeconds = 0;
     }
 
     const forwardDot =
@@ -544,6 +577,7 @@ export class RaceSession {
       valid,
       invalidReasons,
       topSpeedMs: this.topSpeedMs,
+      startTick: this.lapStartTick,
       finishTick: sample.tick,
     };
     this.completedLaps.push(lap);
@@ -567,6 +601,7 @@ export class RaceSession {
 
     this.lapStartSessionTime = crossingTime;
     this.sectorStartSessionTime = crossingTime;
+    this.lapStartTick = sample.tick;
     this.lapStartCumulativeS += lapEndDistanceM;
     this.nextTargetIndex = 0;
     this.sectorIndex = 1;
@@ -574,6 +609,7 @@ export class RaceSession {
     this.currentInvalidReasons = [];
     this.topSpeedMs = 0;
     this.offTrackSeconds = 0;
+    this.wallContactSeconds = 0;
     this.wrongWaySeconds = 0;
     this.pitSpeedingSeconds = 0;
     this.lapStartedInPitLane = startsInPitLane;

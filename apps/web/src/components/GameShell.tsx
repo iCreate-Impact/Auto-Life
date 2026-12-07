@@ -6,23 +6,23 @@ import { useEffect, useRef } from "react";
 import { GameClient } from "@/game/GameClient";
 import { useGameStore } from "@/game/store";
 import { DebugOverlay } from "./DebugOverlay";
+import { SessionFlow } from "./session/SessionFlow";
 
 export default function GameShell() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const phase = useGameStore((state) => state.phase);
   const backend = useGameStore((state) => state.backend);
-  const renderMode = useGameStore((state) => state.renderMode);
-  const tier = useGameStore((state) => state.tier);
-  const stateChannel = useGameStore((state) => state.stateChannel);
-  const cameraMode = useGameStore((state) => state.cameraMode);
-  const assistsEnabled = useGameStore((state) => state.assistsEnabled);
-  const recording = useGameStore((state) => state.recording);
+  const simStats = useGameStore((state) => state.simStats);
+  const simSession = useGameStore((state) => state.simSession);
+  const assetProgress = useGameStore((state) => state.assetProgress);
   const debugOverlayVisible = useGameStore(
     (state) => state.debugOverlayVisible,
   );
-  const stats = useGameStore((state) => state.stats);
-  const simStats = useGameStore((state) => state.simStats);
   const error = useGameStore((state) => state.error);
+  const sessionActive =
+    simSession?.phase === "countdown" ||
+    simSession?.phase === "running" ||
+    simSession?.phase === "paused";
 
   useEffect(() => {
     const container = containerRef.current;
@@ -39,64 +39,66 @@ export default function GameShell() {
 
       {phase === "ready" ? (
         <>
-          <div className="game-hud" aria-hidden="true">
+          <SessionFlow />
+          {debugOverlayVisible ? <DebugOverlay /> : null}
+          <div className="runtime-badge" aria-hidden="true">
             <span className="game-hud-dot" />
             <span>{backend ?? "renderer"}</span>
-            <span className="game-hud-sep" />
-            <span>{renderMode ?? "boot"}</span>
-            <span className="game-hud-sep" />
-            <span>{tier ?? "quality"}</span>
-            <span className="game-hud-sep" />
-            <span>{stateChannel ?? "state"}</span>
             <span className="game-hud-sep" />
             <span>
               {simStats ? `${simStats.stepHz.toFixed(0)} Hz sim` : "sim"}
             </span>
             <span className="game-hud-sep" />
-            <span>
-              {stats ? `${stats.stateAgeMs.toFixed(0)} ms age` : "age"}
-            </span>
-            <span className="game-hud-sep" />
-            <span>F4 assists {assistsEnabled ? "on" : "off"}</span>
-            <span className="game-hud-sep" />
-            <span>C · {cameraMode}</span>
-            {recording ? (
-              <>
-                <span className="game-hud-sep" />
-                <span className="game-rec">REC</span>
-              </>
-            ) : null}
-            <span className="game-hud-preview">phase 0</span>
+            <span>F3 diagnostics</span>
           </div>
-          <div className="game-controls" aria-hidden="true">
-            <span><b>W/S</b> throttle/brake</span>
-            <span><b>A/D</b> steer</span>
-            <span><b>Q/E</b> shift</span>
-            <span><b>Space</b> handbrake</span>
-            <span><b>Pad</b> RT/LT, stick, RB/LB</span>
-            <span><b>F3</b> telemetry</span>
-            <span><b>F4</b> assists</span>
-            <span><b>F5</b> forces</span>
-            <span><b>C</b> camera</span>
-            <span><b>R</b> record</span>
-            <span><b>P</b> replay</span>
-          </div>
-          {debugOverlayVisible ? <DebugOverlay /> : null}
-          <Link className="game-exit" href="/">
-            Exit
-          </Link>
+          {!sessionActive ? (
+            <Link className="game-exit" href="/">
+              Exit
+            </Link>
+          ) : null}
         </>
       ) : null}
 
       {phase === "booting" ? (
         <div className="game-boot">
           <section className="game-boot-card">
-            <p className="eyebrow">Phase 0 / Architecture spike</p>
+            <p className="eyebrow">Phase 1 / Solaria practice</p>
             <h1>Bringing the car online</h1>
             <p className="lede">
-              Booting the deterministic 120 Hz vehicle worker and the
-              WebGPU/WebGL2 renderer.
+              Booting the deterministic 120 Hz vehicle worker, verifying the
+              immutable asset manifest and decoding the Kestrel GLB.
             </p>
+            <div className="asset-progress">
+              <div className="asset-progress-head">
+                <span>
+                  {assetProgress?.label ??
+                    "Initialising simulation and renderer"}
+                </span>
+                <b>
+                  {assetProgress?.fraction === null ||
+                  assetProgress?.fraction === undefined
+                    ? "loading"
+                    : `${Math.round(assetProgress.fraction * 100)}%`}
+                </b>
+              </div>
+              <div
+                className={
+                  assetProgress?.fraction === null ||
+                  assetProgress?.fraction === undefined
+                    ? "loading-bar indeterminate"
+                    : "loading-bar"
+                }
+              >
+                <span
+                  style={
+                    assetProgress?.fraction === null ||
+                    assetProgress?.fraction === undefined
+                      ? undefined
+                      : { width: `${assetProgress.fraction * 100}%` }
+                  }
+                />
+              </div>
+            </div>
           </section>
         </div>
       ) : null}

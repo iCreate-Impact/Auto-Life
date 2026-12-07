@@ -11,6 +11,7 @@ import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import type { WebGPURenderer } from "three/webgpu";
 
+import { fetchVerifiedAsset } from "./assetFetch";
 import { CarVisual, type CarVisualLike } from "./carVisual";
 import { LoadedCarVisual } from "./loadedCarVisual";
 import type { CarAssetInfo } from "./types";
@@ -18,6 +19,20 @@ import type { CarAssetInfo } from "./types";
 const MANIFEST_URL = "/assets/manifest.json";
 const BASIS_TRANSCODER_PATH = "/basis/";
 const CAR_ID = PROTOTYPE_CAR_DEFINITION.id;
+const DEFAULT_TIMEOUT_MS = 20_000;
+
+export interface CarAssetLoadProgress {
+  /** `manifest` is indeterminate; `model` reports decoded-byte progress. */
+  readonly phase: "manifest" | "model";
+  readonly fraction: number | null;
+  readonly label: string;
+}
+
+export interface LoadCarVisualOptions {
+  readonly signal?: AbortSignal;
+  readonly timeoutMs?: number;
+  readonly onProgress?: (progress: CarAssetLoadProgress) => void;
+}
 
 export interface LoadedCarResult {
   readonly visual: CarVisualLike;
@@ -40,7 +55,10 @@ export function selectCarLod(
   );
 }
 
-function placeholderInfo(buildId: string | null): CarAssetInfo {
+function placeholderInfo(
+  buildId: string | null,
+  reason?: string,
+): CarAssetInfo {
   return {
     source: "placeholder",
     key: null,
@@ -49,11 +67,15 @@ function placeholderInfo(buildId: string | null): CarAssetInfo {
     wheelNodes: [],
     wheelTranslations: {},
     triangles: null,
+    ...(reason ? { fallbackReason: reason } : {}),
   };
 }
 
-async function fetchManifest(): Promise<AssetManifest> {
-  const response = await fetch(MANIFEST_URL, { cache: "no-cache" });
+async function fetchManifest(signal?: AbortSignal): Promise<AssetManifest> {
+  const response = await fetch(MANIFEST_URL, {
+    cache: "no-cache",
+    signal,
+  });
   if (!response.ok) {
     throw new Error(
       `Asset manifest request failed: ${response.status} ${response.statusText}`,
@@ -83,30 +105,81 @@ function readWheelNodes(
 }
 
 /**
- * Load the manifest-selected Kestrel LOD. A missing manifest or car entry
- * falls back to the procedural placeholder so local dev can boot without a
- * built asset bundle; a present entry that fails to load is a hard error.
+ * Load the highest-detail manifest LOD that verifies and decodes, falling back
+ * to the next LOD and finally to the procedural placeholder. The fallback is
+ * reported in `CarAssetInfo` so a boot test cannot mistake it for the real car.
  */
 export async function loadCarVisual(
   renderer: WebGPURenderer,
+  options: LoadCarVisualOptions = {},
 ): Promise<LoadedCarResult> {
-  let manifest: AssetManifest | null = null;
-  try {
-    manifest = await fetchManifest();
-  } catch (error) {
-    console.warn(
-      `[assets] ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  options.onProgress?.({
+    phase: "manifest",
+    fraction: null,
+    label: "Asset manifest",
+  });
 
-  const asset = manifest ? selectCarLod(manifest, CAR_ID, 0) : null;
-  if (!manifest || !asset) {
+  let manifest: AssetManifest;
+  try {
+    manifest = await fetchManifest(options.signal);
+  } catch (error) {
+    if (options.signal?.aborted) {
+      throw error;
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`[assets] ${message}`);
     return {
       visual: new CarVisual(),
-      info: placeholderInfo(manifest?.buildId ?? null),
+      info: placeholderInfo(null, message),
     };
   }
 
+  let lastError: Error | null = null;
+  for (const lod of [0, 1, 2]) {
+    const asset = selectCarLod(manifest, CAR_ID, lod);
+    if (!asset) {
+      continue;
+    }
+    try {
+      const result = await loadCarLod(
+        renderer,
+        manifest,
+        asset,
+        options,
+        timeoutMs,
+      );
+      options.onProgress?.({
+        phase: "model",
+        fraction: 1,
+        label: `${asset.key} ready`,
+      });
+      return result;
+    } catch (error) {
+      if (options.signal?.aborted) {
+        throw error;
+      }
+      lastError = error instanceof Error ? error : new Error(String(error));
+      console.warn(
+        `[assets] ${asset.key} failed: ${lastError.message}; trying next LOD.`,
+      );
+    }
+  }
+
+  const reason = lastError?.message ?? "No Kestrel LOD in the asset manifest.";
+  return {
+    visual: new CarVisual(),
+    info: placeholderInfo(manifest.buildId, reason),
+  };
+}
+
+async function loadCarLod(
+  renderer: WebGPURenderer,
+  manifest: AssetManifest,
+  asset: AssetEntry,
+  options: LoadCarVisualOptions,
+  timeoutMs: number,
+): Promise<LoadedCarResult> {
   const wheelNodes = readWheelNodes(asset);
   const ktx2Loader = new KTX2Loader()
     .setTranscoderPath(BASIS_TRANSCODER_PATH)
@@ -115,9 +188,21 @@ export async function loadCarVisual(
   const loader = new GLTFLoader()
     .setKTX2Loader(ktx2Loader)
     .setMeshoptDecoder(MeshoptDecoder);
+  const url = `${manifest.baseUrl}${asset.url}?v=${manifest.buildId}`;
 
   try {
-    const gltf = await loader.loadAsync(`${manifest.baseUrl}${asset.url}`);
+    const bytes = await fetchVerifiedAsset(url, asset, {
+      signal: options.signal,
+      timeoutMs,
+      onProgress: (progress) => {
+        options.onProgress?.({
+          phase: "model",
+          fraction: progress.fraction,
+          label: asset.key,
+        });
+      },
+    });
+    const gltf = await loader.parseAsync(bytes, `${manifest.baseUrl}${asset.url}`);
     const visual = new LoadedCarVisual({
       scene: gltf.scene,
       car: PROTOTYPE_CAR_DEFINITION,

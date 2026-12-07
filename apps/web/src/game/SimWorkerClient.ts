@@ -5,6 +5,9 @@ import {
   sanitizeInputFrame,
   SIM_PROTOCOL_VERSION,
   SimRenderStateReader,
+  type CarSetup,
+  type GhostDefinition,
+  type GhostPoseTrack,
   type InputFrame,
   type MainToSimMessage,
   type SessionSnapshot,
@@ -27,7 +30,13 @@ export interface SimWorkerClientCallbacks {
   onRecordingStarted?: () => void;
   onRecording?: (recording: SimReplayRecording) => void;
   onReplayResult?: (result: SimReplayResult) => void;
-  onError: (message: string) => void;
+  onGhostCandidate?: (ghost: GhostDefinition) => void;
+  onGhostPose?: (
+    ghostId: string,
+    poseTrack: GhostPoseTrack,
+    replay: SimReplayResult,
+  ) => void;
+  onError: (message: string, fatal: boolean) => void;
 }
 
 export interface CreateSimWorkerClientOptions {
@@ -125,6 +134,60 @@ export class SimWorkerClient {
       v: SIM_PROTOCOL_VERSION,
       type: "sim/replay",
       recording,
+    } satisfies MainToSimMessage);
+  }
+
+  loadGhost(ghost: GhostDefinition): void {
+    if (!this.ready || this.disposed) {
+      return;
+    }
+    this.worker.postMessage({
+      v: SIM_PROTOCOL_VERSION,
+      type: "sim/ghost-load",
+      ghost,
+    } satisfies MainToSimMessage);
+  }
+
+  startSession(setup?: CarSetup): void {
+    if (!this.ready || this.disposed) {
+      return;
+    }
+    this.worker.postMessage({
+      v: SIM_PROTOCOL_VERSION,
+      type: "sim/session-start",
+      ...(setup ? { setup } : {}),
+    } satisfies MainToSimMessage);
+  }
+
+  pauseSession(): void {
+    this.postSessionControl("sim/pause");
+  }
+
+  resumeSession(): void {
+    this.postSessionControl("sim/resume");
+  }
+
+  restartSession(): void {
+    this.postSessionControl("sim/restart");
+  }
+
+  finishSession(): void {
+    this.postSessionControl("sim/session-finish");
+  }
+
+  private postSessionControl(
+    type:
+      | "sim/pause"
+      | "sim/resume"
+      | "sim/restart"
+      | "sim/session-finish",
+  ): void {
+    if (!this.ready || this.disposed) {
+      return;
+    }
+    this.worker.postMessage({
+      v: SIM_PROTOCOL_VERSION,
+      type,
     } satisfies MainToSimMessage);
   }
 
@@ -287,11 +350,27 @@ export class SimWorkerClient {
         }
         break;
       }
+      case "sim/ghost-candidate": {
+        if (this.ready) {
+          this.callbacks.onGhostCandidate?.(message.ghost);
+        }
+        break;
+      }
+      case "sim/ghost-pose": {
+        if (this.ready) {
+          this.callbacks.onGhostPose?.(
+            message.ghostId,
+            message.poseTrack,
+            message.replay,
+          );
+        }
+        break;
+      }
       case "sim/error": {
         if (!this.ready) {
           this.fail(new Error(message.message));
         } else {
-          this.callbacks.onError(message.message);
+          this.callbacks.onError(message.message, message.fatal);
           if (message.fatal) {
             this.dispose();
           }
@@ -309,7 +388,7 @@ export class SimWorkerClient {
       return;
     }
     if (this.ready) {
-      this.callbacks.onError(error.message);
+      this.callbacks.onError(error.message, true);
     } else {
       this.rejectReady(error);
     }

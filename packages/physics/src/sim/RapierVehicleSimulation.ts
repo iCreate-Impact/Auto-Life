@@ -1,5 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-deterministic-compat";
 import type {
+  Collider,
   Ray,
   RigidBody,
   Rotation,
@@ -105,6 +106,11 @@ export interface RapierVehicleSimulationOptions {
   readonly initialTireWear01?: number;
   /** Optional circuit colliders. Defaults to the Phase 0 flat test ground. */
   readonly track?: TrackDefinition;
+  /** Optional session spawn. Defaults to the Phase 0 test spawn. */
+  readonly spawn?: {
+    readonly positionM: readonly [number, number, number];
+    readonly yawRad: number;
+  };
 }
 
 interface WheelRuntime {
@@ -169,6 +175,9 @@ export class RapierVehicleSimulation implements Simulation {
     TrackSurfaceKind
   >();
   private readonly chassis: RigidBody;
+  private chassisCollider: Collider | null = null;
+  private readonly wallColliderHandles = new Set<number>();
+  private wallContact = false;
   private readonly wheels: WheelRuntime[];
   private readonly drivenWheelIndices: number[];
   private readonly frontAxleZ: number;
@@ -236,7 +245,10 @@ export class RapierVehicleSimulation implements Simulation {
       options.includeWorldObstacles ?? true,
       options.track,
     );
-    this.chassis = this.createChassis(options.initialSpeedMs ?? 0);
+    this.chassis = this.createChassis(
+      options.initialSpeedMs ?? 0,
+      options.spawn,
+    );
     this.wheels = car.wheels.map((wheel, index) =>
       createWheelRuntime(wheel, index, this.setup, this.tire, car),
     );
@@ -316,6 +328,7 @@ export class RapierVehicleSimulation implements Simulation {
     }
 
     this.world.step();
+    this.wallContact = this.detectWallContact();
     this.chassis.linvel(this.bodyLinvel);
     this.chassis.angvel(this.bodyAngvel);
     this.publishExtensionSamples();
@@ -375,6 +388,7 @@ export class RapierVehicleSimulation implements Simulation {
     out.forward[1] = this.bodyForward.y;
     out.forward[2] = this.bodyForward.z;
     out.speedMs = hypot(velocity.x, velocity.y, velocity.z);
+    out.wallContact = this.wallContact;
     for (let index = 0; index < this.wheels.length; index += 1) {
       const wheel = this.wheels[index];
       const wheelOut = out.wheels[index];
@@ -517,6 +531,9 @@ export class RapierVehicleSimulation implements Simulation {
       for (const [handle, surface] of colliders.surfaceByColliderHandle) {
         this.surfaceByColliderHandle.set(handle, surface);
       }
+      for (const handle of colliders.wallColliderHandles) {
+        this.wallColliderHandles.add(handle);
+      }
       return;
     }
 
@@ -557,11 +574,16 @@ export class RapierVehicleSimulation implements Simulation {
     }
   }
 
-  private createChassis(initialSpeedMs: number): RigidBody {
-    const halfYaw = CAR_SPAWN.yawRad * 0.5;
+  private createChassis(
+    initialSpeedMs: number,
+    spawn: RapierVehicleSimulationOptions["spawn"] = CAR_SPAWN,
+  ): RigidBody {
+    const spawnPosition = spawn?.positionM ?? CAR_SPAWN.positionM;
+    const yawRad = spawn?.yawRad ?? CAR_SPAWN.yawRad;
+    const halfYaw = yawRad * 0.5;
     const body = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic()
-        .setTranslation(...CAR_SPAWN.positionM)
+        .setTranslation(...spawnPosition)
         .setRotation({
           x: 0,
           y: sin(halfYaw),
@@ -588,8 +610,35 @@ export class RapierVehicleSimulation implements Simulation {
       .setFriction(this.car.chassis.friction)
       .setRestitution(this.car.chassis.restitution);
 
-    this.world.createCollider(collider, body);
+    this.chassisCollider = this.world.createCollider(collider, body);
     return body;
+  }
+
+  private detectWallContact(): boolean {
+    const chassisCollider = this.chassisCollider;
+    if (!chassisCollider || this.wallColliderHandles.size === 0) {
+      return false;
+    }
+    let touching = false;
+    for (const handle of this.wallColliderHandles) {
+      const wallCollider = this.world.colliders.get(handle);
+      if (!wallCollider) {
+        continue;
+      }
+      this.world.contactPair(
+        chassisCollider,
+        wallCollider,
+        (manifold) => {
+          if (manifold.numContacts() > 0) {
+            touching = true;
+          }
+        },
+      );
+      if (touching) {
+        break;
+      }
+    }
+    return touching;
   }
 
   private readChassisState(): void {

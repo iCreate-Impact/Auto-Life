@@ -68,12 +68,17 @@ export class InputRecorder {
     });
   }
 
-  finish(simulation: ReplaySimulation): SimReplayRecording {
+  /**
+   * Returns the recording up to the current tick without stopping it. The
+   * worker uses this at a lap boundary so the ghost's final hash is the state
+   * at that boundary, not at the end of the whole session.
+   */
+  snapshot(simulation: ReplaySimulation): SimReplayRecording {
     if (!this.initialState || !this.car || !this.setup) {
       throw new Error("Recording was not started.");
     }
     const finalState = simulation.getDeterministicState();
-    const recording: SimReplayRecording = {
+    return {
       v: SIM_REPLAY_VERSION,
       simTickHz: SIM_TICK_HZ,
       inputQuantization: INPUT_QUANTIZATION,
@@ -82,10 +87,14 @@ export class InputRecorder {
       hashAlgorithm: SIM_REPLAY_HASH_ALGORITHM,
       initialState: this.initialState,
       initialStateHash: this.initialStateHash,
-      frames: this.frames,
+      frames: [...this.frames],
       finalState,
       finalHash: hashVehicleDeterministicState(finalState),
     };
+  }
+
+  finish(simulation: ReplaySimulation): SimReplayRecording {
+    const recording = this.snapshot(simulation);
     this.car = null;
     this.setup = null;
     this.initialState = null;

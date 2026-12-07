@@ -1,0 +1,249 @@
+/* Loading, pause, results */
+.loading-screen,
+.pause-screen {
+  display: grid;
+  place-items: center;
+  background: rgba(4, 6, 8, 0.62);
+  backdrop-filter: blur(8px);
+}
+
+.loading-card,
+.pause-card {
+  width: min(36rem, 100%);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--panel);
+  padding: clamp(1.4rem, 4vw, 2.6rem);
+}
+
+.loading-card .loading-bar {
+  margin: 1.5rem 0 0.6rem;
+}
+
+.loading-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+  color: var(--muted);
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.62rem;
+}
+
+.loading-steps span {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 0.25rem 0.5rem;
+}
+
+.pause-card .lede {
+  margin-bottom: 1.4rem;
+}
+
+.pause-card small {
+  display: block;
+  margin-top: 1rem;
+  color: var(--muted);
+}
+
+.results-grid {
+  display: grid;
+  grid-template-columns: minmax(17rem, 0.8fr) minmax(0, 1.2fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.summary-numbers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  margin: 0 0 1.2rem;
+}
+
+.summary-numbers div {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0.65rem;
+  padding: 0.75rem;
+}
+
+.summary-numbers dt {
+  color: var(--muted);
+  font-size: 0.6rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.summary-numbers dd {
+  margin: 0.3rem 0 0;
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ghost-card {
+  border: 1px solid rgba(112, 168, 255, 0.24);
+  border-radius: 0.75rem;
+  background: rgba(112, 168, 255, 0.07);
+  padding: 0.9rem;
+  margin-bottom: 1rem;
+}
+
+.ghost-card strong,
+.ghost-card small {
+  display: block;
+}
+
+.ghost-card small {
+  margin: 0.25rem 0 0.6rem;
+  color: var(--muted);
+}
+
+.ghost-card .button-row {
+  margin-bottom: 0.5rem;
+}
+
+.form-error {
+  border-radius: 0.5rem;
+  background: rgba(255, 91, 91, 0.13);
+  padding: 0.6rem 0.75rem;
+  color: #ff9090;
+  font-size: 0.8rem;
+}
+
+.results-laps h2 {
+  margin: 0 0 0.8rem;
+  font-size: 1.3rem;
+}
+
+.lap-table-wrap {
+  overflow-x: auto;
+}
+
+.lap-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.lap-table th {
+  border-bottom: 1px solid var(--line);
+  padding: 0.4rem;
+  color: var(--muted);
+  font-size: 0.56rem;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.lap-table td {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 0.45rem 0.4rem;
+}
+
+.lap-table tr.invalid td {
+  color: rgba(154, 167, 181, 0.62);
+}
+
+@media (max-width: 900px) {
+  .menu-grid,
+  .garage-grid,
+  .results-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .menu-head {
+    flex-direction: column;
+  }
+
+  .race-hud-prompt {
+    display: none;
+  }
+
+  .race-hud-board {
+    display: none;
+  }
+}
+
+@media (max-width: 620px) {
+  .menu-status,
+  .race-hud-speed {
+    display: none;
+  }
+
+  .race-hud-timing {
+    width: calc(100vw - 2rem);
+  }
+
+  .field-pair {
+    grid-template-columns: 1fr;
+  }
+}
+
+.stored-ghosts {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0.75rem;
+  padding: 0.85rem;
+  margin-bottom: 1rem;
+}
+
+.stored-ghosts h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.stored-ghosts ul {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stored-ghosts li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 0.5rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  padding-top: 0.35rem;
+}
+
+.stored-ghosts li span {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.stored-ghosts li small {
+  color: var(--muted);
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.56rem;
+}
+
+.danger-link:hover {
+  color: #ff9090;
+}
+
+.sim-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 5.5rem;
+  z-index: 20;
+  display: flex;
+  max-width: min(38rem, calc(100vw - 2rem));
+  align-items: center;
+  gap: 0.8rem;
+  border: 1px solid rgba(255, 170, 90, 0.42);
+  border-radius: 0.65rem;
+  background: rgba(36, 25, 12, 0.94);
+  padding: 0.7rem 0.9rem;
+  color: #ffd4a3;
+  font-size: 0.8rem;
+  transform: translateX(-50%);
+  box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.4);
+}
+
+.sim-notice span {
+  flex: 1;
+}

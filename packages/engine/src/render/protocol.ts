@@ -1,8 +1,11 @@
 import type {
+  GhostPoseTrack,
   QualityTier,
   SimTelemetry,
   TimedSimSnapshot,
 } from "@auto-life/shared";
+
+import type { CarAssetLoadProgress } from "./carAsset";
 
 import type {
   BackendPreference,
@@ -63,6 +66,13 @@ export interface RenderDebugMessage {
   forceVectors: boolean;
 }
 
+export interface RenderGhostMessage {
+  v: typeof RENDER_PROTOCOL_VERSION;
+  type: "render/ghost";
+  poseTrack: GhostPoseTrack | null;
+  startSimTimeSeconds: number;
+}
+
 export interface RenderDisposeMessage {
   v: typeof RENDER_PROTOCOL_VERSION;
   type: "render/dispose";
@@ -76,12 +86,19 @@ export type MainToRenderMessage =
   | RenderStateMessage
   | RenderTelemetryMessage
   | RenderDebugMessage
+  | RenderGhostMessage
   | RenderDisposeMessage;
 
 export interface RenderReadyMessage {
   v: typeof RENDER_PROTOCOL_VERSION;
   type: "render/ready";
   info: RenderReadyInfo;
+}
+
+export interface RenderAssetProgressMessage {
+  v: typeof RENDER_PROTOCOL_VERSION;
+  type: "render/asset-progress";
+  progress: CarAssetLoadProgress;
 }
 
 export interface RenderStatsMessage {
@@ -99,6 +116,7 @@ export interface RenderErrorMessage {
 
 export type RenderToMainMessage =
   | RenderReadyMessage
+  | RenderAssetProgressMessage
   | RenderStatsMessage
   | RenderErrorMessage;
 

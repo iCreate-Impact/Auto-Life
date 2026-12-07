@@ -59,13 +59,28 @@ interface DebugApi {
     phase: string;
     currentLapNumber: number;
     currentLapTimeSeconds: number;
+    distanceTravelledM: number;
   } | null;
+  finishSession: () => void;
 }
 
 declare global {
   interface Window {
     __AUTO_LIFE_DEBUG__?: DebugApi;
   }
+}
+
+async function startPracticeSession(page: import("@playwright/test").Page) {
+  await page.getByRole("button", { name: /Kestrel 240/ }).click();
+  await page.getByRole("button", { name: "Enter pit box" }).click();
+  await page.waitForFunction(
+    () => window.__AUTO_LIFE_DEBUG__?.getSession()?.phase === "running",
+    undefined,
+    { timeout: 30_000 },
+  );
+  await page
+    .getByText("Pit exit · out lap. Cross the start line to open a timed lap.")
+    .waitFor({ timeout: 10_000 });
 }
 
 test("boots the main-thread renderer over the message state channel", async ({
@@ -101,6 +116,8 @@ test("boots the main-thread renderer over the message state channel", async ({
     { timeout: 30_000 },
   );
 
+  await startPracticeSession(page);
+
   const telemetry = await page.evaluate(
     () => window.__AUTO_LIFE_DEBUG__?.getSimTelemetry() ?? null,
   );
@@ -108,16 +125,71 @@ test("boots the main-thread renderer over the message state channel", async ({
   expect(telemetry?.wheels[0]?.surfaceTempC).toBeGreaterThan(0);
   expect(telemetry?.wheels[0]?.pressureKPa).toBeGreaterThan(0);
 
-  await page.waitForFunction(
-    () => window.__AUTO_LIFE_DEBUG__?.getSession()?.phase === "running",
-    undefined,
-    { timeout: 30_000 },
-  );
   const session = await page.evaluate(
     () => window.__AUTO_LIFE_DEBUG__?.getSession() ?? null,
   );
   expect(session?.currentLapNumber).toBe(1);
   expect(session?.currentLapTimeSeconds).toBeGreaterThanOrEqual(0);
+
+  expect(pageErrors).toEqual([]);
+});
+
+test("runs the menu, pause, results and restart flow", async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => {
+    pageErrors.push(error.message);
+  });
+
+  await page.goto("/play?render=main&state=messages&backend=webgl2&tier=low");
+  await page.waitForFunction(
+    () => window.__AUTO_LIFE_DEBUG__?.getReadyInfo() != null,
+    undefined,
+    { timeout: 60_000 },
+  );
+
+  await startPracticeSession(page);
+  await page.waitForTimeout(1_200);
+  const idleDistance = await page.evaluate(
+    () =>
+      window.__AUTO_LIFE_DEBUG__?.getSession()?.distanceTravelledM ?? 0,
+  );
+  expect(Math.abs(idleDistance)).toBeLessThan(1);
+
+  await page.keyboard.down("w");
+  await page.waitForFunction(
+    () =>
+      (window.__AUTO_LIFE_DEBUG__?.getSession()?.distanceTravelledM ?? 0) > 2,
+    undefined,
+    { timeout: 10_000 },
+  );
+  await page.keyboard.up("w");
+
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(
+    () => window.__AUTO_LIFE_DEBUG__?.getSession()?.phase === "paused",
+    undefined,
+    { timeout: 10_000 },
+  );
+  await page.getByRole("button", { name: "Resume" }).click();
+  await page.waitForFunction(
+    () => window.__AUTO_LIFE_DEBUG__?.getSession()?.phase === "running",
+    undefined,
+    { timeout: 10_000 },
+  );
+
+  await page.evaluate(() => window.__AUTO_LIFE_DEBUG__?.finishSession());
+  await page.getByRole("heading", { name: "Pit summary" }).waitFor({
+    timeout: 10_000,
+  });
+  await page.getByRole("button", { name: "Restart session" }).click();
+  await page.waitForFunction(
+    () => {
+      const phase = window.__AUTO_LIFE_DEBUG__?.getSession()?.phase;
+      return phase === "countdown" || phase === "running";
+    },
+    undefined,
+    { timeout: 10_000 },
+  );
 
   expect(pageErrors).toEqual([]);
 });

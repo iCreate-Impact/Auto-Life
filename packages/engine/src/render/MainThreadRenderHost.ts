@@ -1,4 +1,5 @@
 import type {
+  GhostPoseTrack,
   QualityTier,
   SimTelemetry,
   TimedSimSnapshot,
@@ -86,6 +87,7 @@ export class MainThreadRenderHost implements RenderHost {
         dpr: viewport.dpr,
         tier: options.tier,
         backend: options.backend,
+        onAssetProgress: options.callbacks.onAssetProgress,
       });
 
       const stateChannel = options.stateBuffer ? "shared" : "message";
@@ -131,6 +133,18 @@ export class MainThreadRenderHost implements RenderHost {
   setForceVectorsVisible(visible: boolean): void {
     if (!this.disposed) {
       this.sceneRenderer.setForceVectorsVisible(visible);
+    }
+  }
+
+  setGhostPoseTrack(
+    poseTrack: GhostPoseTrack | null,
+    startSimTimeSeconds: number,
+  ): void {
+    if (!this.disposed) {
+      this.sceneRenderer.setGhostPoseTrack(
+        poseTrack,
+        startSimTimeSeconds,
+      );
     }
   }
 

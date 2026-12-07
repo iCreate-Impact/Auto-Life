@@ -1,0 +1,307 @@
+/* Race HUD */
+.race-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.race-hud-panel {
+  position: absolute;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 0.7rem;
+  background: rgba(5, 8, 11, 0.64);
+  backdrop-filter: blur(10px);
+}
+
+.race-hud-timing {
+  top: 1rem;
+  left: 1rem;
+  width: min(22rem, calc(100vw - 2rem));
+  padding: 0.9rem;
+}
+
+.race-hud-event {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.race-hud-lap {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin: 0.55rem 0;
+}
+
+.race-hud-lap strong {
+  color: var(--accent);
+  font-size: 0.9rem;
+  letter-spacing: 0.08em;
+}
+
+.race-hud-lap span {
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: clamp(1.4rem, 3.5vw, 1.9rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.timing-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4rem;
+  margin: 0;
+}
+
+.timing-grid div {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding-top: 0.4rem;
+}
+
+.timing-grid dt {
+  color: rgba(154, 167, 181, 0.7);
+  font-size: 0.58rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.timing-grid dd {
+  margin: 0.15rem 0 0;
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.timing-grid dd.best,
+.timing-grid dd.positive {
+  color: #7fe0a0;
+}
+
+.timing-grid dd.negative {
+  color: #ff9090;
+}
+
+.timing-grid dd.muted,
+.muted {
+  color: var(--muted);
+}
+
+.sector-row {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.55rem;
+}
+
+.sector-row span {
+  flex: 1;
+  border-radius: 0.35rem;
+  background: rgba(255, 255, 255, 0.04);
+  padding: 0.3rem 0.4rem;
+  color: rgba(154, 167, 181, 0.7);
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.6rem;
+}
+
+.sector-row span.active {
+  background: rgba(232, 255, 89, 0.1);
+  color: var(--accent);
+}
+
+.sector-row b {
+  float: right;
+  font-weight: 500;
+}
+
+.lap-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.55rem;
+}
+
+.flag {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  padding: 0.14rem 0.45rem;
+  color: var(--muted);
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.56rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.flag.danger {
+  background: rgba(255, 91, 91, 0.14);
+  color: #ff9090;
+}
+
+.flag.ghost-flag {
+  background: rgba(112, 168, 255, 0.14);
+  color: #9dc1ff;
+}
+
+.race-hud-speed {
+  top: 1rem;
+  right: 1rem;
+  width: 10.5rem;
+  padding: 0.8rem 0.9rem;
+  text-align: right;
+}
+
+.speed-value {
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 2.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.07em;
+}
+
+.speed-unit {
+  margin-left: 0.25rem;
+  color: var(--muted);
+  font-size: 0.62rem;
+  text-transform: uppercase;
+}
+
+.gear-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  margin-top: 0.4rem;
+  padding-top: 0.4rem;
+}
+
+.gear-row b {
+  color: var(--accent);
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 1.2rem;
+}
+
+.gear-row span {
+  color: var(--muted);
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.62rem;
+}
+
+.limiter {
+  display: inline-block;
+  margin-top: 0.4rem;
+  border-radius: 999px;
+  background: rgba(232, 255, 89, 0.16);
+  padding: 0.12rem 0.45rem;
+  color: var(--accent);
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.56rem;
+  letter-spacing: 0.08em;
+}
+
+.race-hud-prompt {
+  bottom: 1rem;
+  left: 50%;
+  width: min(38rem, calc(100vw - 17rem));
+  transform: translateX(-50%);
+  padding: 0.6rem 0.9rem;
+  text-align: center;
+}
+
+.race-hud-prompt p {
+  margin: 0;
+  font-size: 0.82rem;
+}
+
+.race-hud-prompt small {
+  color: var(--muted);
+  font-size: 0.58rem;
+}
+
+.race-hud-board {
+  right: 1rem;
+  bottom: 1rem;
+  width: 13rem;
+  padding: 0.7rem 0.8rem;
+}
+
+.race-hud-board h2 {
+  margin: 0 0 0.4rem;
+  color: var(--muted);
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.race-hud-board ol {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.race-hud-board li {
+  display: grid;
+  grid-template-columns: 2rem 1fr auto;
+  align-items: baseline;
+  gap: 0.3rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  padding-top: 0.25rem;
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.64rem;
+}
+
+.race-hud-board li span {
+  color: var(--muted);
+}
+
+.race-hud-board li b {
+  font-variant-numeric: tabular-nums;
+}
+
+.race-hud-board li small {
+  color: rgba(154, 167, 181, 0.55);
+  font-size: 0.52rem;
+}
+
+.race-hud-board li.invalid {
+  opacity: 0.55;
+}
+
+.race-hud-board p {
+  margin: 0;
+  font-size: 0.68rem;
+}
+
+.countdown {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.5rem;
+  background: rgba(2, 4, 6, 0.25);
+}
+
+.countdown span {
+  color: var(--accent);
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-size: clamp(6rem, 18vw, 12rem);
+  font-weight: 800;
+  line-height: 0.8;
+  text-shadow: 0 0 4rem rgba(232, 255, 89, 0.28);
+}
+
+.countdown small {
+  color: rgba(237, 242, 247, 0.72);
+  font-size: 0.8rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+

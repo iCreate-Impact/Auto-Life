@@ -96,6 +96,7 @@ export class InterpolatedSimStateSource implements CarRenderStateSource {
 
     if (!this.hasPrevious) {
       copySimVehicleState(out, this.latest);
+      out.simTimeSeconds = this.latest.simTimeSeconds;
       this.timing.latestStateAgeMs = latestAgeMs;
       this.timing.displayedStateAgeMs = latestAgeMs;
       return this.timing;
@@ -119,6 +120,9 @@ export class InterpolatedSimStateSource implements CarRenderStateSource {
       alpha,
       out,
     );
+    out.simTimeSeconds =
+      this.previous.simTimeSeconds +
+      (this.latest.simTimeSeconds - this.previous.simTimeSeconds) * alpha;
 
     this.timing.latestStateAgeMs = latestAgeMs;
     this.timing.displayedStateAgeMs = Math.max(0, nowMs - displayedAtMs);

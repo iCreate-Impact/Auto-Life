@@ -25,6 +25,18 @@ export function createTrackVisual(track: TrackDefinition): THREE.Group {
   for (const section of mesh.kerbs) {
     group.add(createSectionMesh(section, 0xb84b3e, 0.24, 0.88));
   }
+  for (const section of mesh.pitLane) {
+    const pit = createSectionMesh(section, 0x4b4f55, 0.08, 0.95);
+    pit.name = "track-pit-lane";
+    group.add(pit);
+  }
+  for (const section of mesh.pitBoxes) {
+    const box = createSectionMesh(section, 0xe9e4d6, 0.12, 0.82);
+    box.name = "track-pit-boxes";
+    box.castShadow = false;
+    box.renderOrder = 1;
+    group.add(box);
+  }
   for (const section of mesh.walls) {
     group.add(createSectionMesh(section, 0xb9b4a7, 0.18, 0.8));
   }

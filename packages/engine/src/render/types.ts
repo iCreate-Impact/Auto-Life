@@ -40,6 +40,8 @@ export interface CarAssetInfo {
     Record<string, readonly [number, number, number]>
   >;
   triangles: number | null;
+  /** Why the procedural placeholder was used instead of the manifest asset. */
+  fallbackReason?: string;
 }
 
 export interface RenderReadyInfo {
@@ -63,6 +65,8 @@ export interface WheelRenderState {
 }
 
 export interface CarRenderState {
+  /** Interpolated simulation clock; useful for time-based ghost playback. */
+  simTimeSeconds: number;
   position: [number, number, number];
   quaternion: [number, number, number, number];
   linearVelocity: [number, number, number];

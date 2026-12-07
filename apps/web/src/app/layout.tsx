@@ -2,6 +2,11 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import "./globals.css";
+import "./session-shell.css";
+import "./menu.css";
+import "./garage.css";
+import "./hud.css";
+import "./results.css";
 
 export const metadata: Metadata = {
   title: "Auto-Life | Phase 0",

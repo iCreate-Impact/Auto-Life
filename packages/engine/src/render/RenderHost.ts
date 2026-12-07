@@ -1,9 +1,11 @@
 import type {
+  GhostPoseTrack,
   QualityTier,
   SimTelemetry,
   TimedSimSnapshot,
 } from "@auto-life/shared";
 
+import type { CarAssetLoadProgress } from "./carAsset";
 import type {
   BackendPreference,
   CameraMode,
@@ -17,6 +19,10 @@ export interface RenderHost {
   setCameraMode(mode: CameraMode): void;
   setQuality(tier: QualityTier): void;
   setForceVectorsVisible(visible: boolean): void;
+  setGhostPoseTrack(
+    poseTrack: GhostPoseTrack | null,
+    startSimTimeSeconds: number,
+  ): void;
   pushSimRenderState(snapshot: TimedSimSnapshot): void;
   pushSimTelemetry(telemetry: SimTelemetry): void;
   dispose(): void;
@@ -25,6 +31,8 @@ export interface RenderHost {
 export interface RenderHostCallbacks {
   onStats: (stats: RenderStats) => void;
   onError: (message: string) => void;
+  /** Optional real progress from the verified car asset fetch/decode. */
+  onAssetProgress?: (progress: CarAssetLoadProgress) => void;
 }
 
 export interface CreateRenderHostOptions {

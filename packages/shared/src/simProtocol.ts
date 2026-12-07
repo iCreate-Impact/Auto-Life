@@ -1,3 +1,5 @@
+import type { CarSetup } from "./carSetup";
+import type { GhostDefinition, GhostPoseTrack } from "./ghost";
 import type { InputFrame } from "./input";
 import type { SessionSnapshot } from "./session";
 import type { SimReplayRecording, SimReplayResult } from "./simReplay";
@@ -66,13 +68,52 @@ export interface SimReplayRequestMessage {
   recording: SimReplayRecording;
 }
 
+export interface SimGhostLoadMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/ghost-load";
+  ghost: GhostDefinition;
+}
+
+export interface SimSessionStartMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/session-start";
+  /** Optional garage setup; the worker validates it before rebuilding. */
+  setup?: CarSetup;
+}
+
+export interface SimPauseMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/pause";
+}
+
+export interface SimResumeMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/resume";
+}
+
+export interface SimRestartMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/restart";
+}
+
+export interface SimSessionFinishMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/session-finish";
+}
+
 export type MainToSimMessage =
   | SimInitMessage
   | SimDisposeMessage
   | SimInputMessage
   | SimRecordStartMessage
   | SimRecordStopMessage
-  | SimReplayRequestMessage;
+  | SimReplayRequestMessage
+  | SimGhostLoadMessage
+  | SimSessionStartMessage
+  | SimPauseMessage
+  | SimResumeMessage
+  | SimRestartMessage
+  | SimSessionFinishMessage;
 
 export interface SimReadyMessage {
   v: typeof SIM_PROTOCOL_VERSION;
@@ -121,6 +162,20 @@ export interface SimReplayResultMessage {
   result: SimReplayResult;
 }
 
+export interface SimGhostCandidateMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/ghost-candidate";
+  ghost: GhostDefinition;
+}
+
+export interface SimGhostPoseMessage {
+  v: typeof SIM_PROTOCOL_VERSION;
+  type: "sim/ghost-pose";
+  ghostId: string;
+  poseTrack: GhostPoseTrack;
+  replay: SimReplayResult;
+}
+
 export interface SimErrorMessage {
   v: typeof SIM_PROTOCOL_VERSION;
   type: "sim/error";
@@ -137,6 +192,8 @@ export type SimToMainMessage =
   | SimRecordingStartedMessage
   | SimRecordingMessage
   | SimReplayResultMessage
+  | SimGhostCandidateMessage
+  | SimGhostPoseMessage
   | SimErrorMessage;
 
 /**

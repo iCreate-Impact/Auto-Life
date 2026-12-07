@@ -9,6 +9,7 @@ import { atan2, cos, sin } from "../math/trig";
 
 export interface TrackColliderSet {
   readonly surfaceByColliderHandle: ReadonlyMap<number, TrackSurfaceKind>;
+  readonly wallColliderHandles: ReadonlySet<number>;
 }
 
 const TRIMESH_FLAGS = RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES;
@@ -34,6 +35,7 @@ export function createTrackColliders(
   track: TrackDefinition,
 ): TrackColliderSet {
   const surfaceByColliderHandle = new Map<number, TrackSurfaceKind>();
+  const wallColliderHandles = new Set<number>();
   const mesh = buildTrackMesh(track);
 
   const roadBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
@@ -83,6 +85,24 @@ export function createTrackColliders(
         .setFriction(section.surface === "gravel" ? 0.65 : 0.55)
         .setRestitution(0),
       runoffBody,
+    );
+    surfaceByColliderHandle.set(collider.handle, section.surface);
+  }
+
+  const pitBody = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+  for (const section of mesh.pitLane) {
+    if (section.mesh.indices.length === 0) {
+      continue;
+    }
+    const collider = world.createCollider(
+      RAPIER.ColliderDesc.trimesh(
+        section.mesh.positions,
+        section.mesh.indices,
+        TRIMESH_FLAGS,
+      )
+        .setFriction(1)
+        .setRestitution(0),
+      pitBody,
     );
     surfaceByColliderHandle.set(collider.handle, section.surface);
   }
@@ -170,10 +190,11 @@ export function createTrackColliders(
         wallBody,
       );
       surfaceByColliderHandle.set(collider.handle, "concrete");
+      wallColliderHandles.add(collider.handle);
     }
   }
 
-  return { surfaceByColliderHandle };
+  return { surfaceByColliderHandle, wallColliderHandles };
 }
 
 interface Frame {
