@@ -14,7 +14,6 @@ import {
   createTimedSimSnapshot,
   hashCarSetup,
   NEUTRAL_INPUT,
-  PLACEHOLDER_TRACK,
   PROTOTYPE_CAR_DEFINITION,
   RaceSession,
   SOLARIA_GP,
@@ -224,7 +223,7 @@ export function startSimWorker(scope: SimWorkerScope): void {
       PROTOTYPE_CAR_DEFINITION,
       carSetup,
       undefined,
-      { track: PLACEHOLDER_TRACK },
+      { track: SOLARIA_GP },
     );
     effectiveInput = latestInput;
     simulation.setInput(effectiveInput);
@@ -390,7 +389,7 @@ export function startSimWorker(scope: SimWorkerScope): void {
         try {
           const result = replayRecording(
             message.recording,
-            PLACEHOLDER_TRACK,
+            SOLARIA_GP,
           );
           scope.postMessage({
             v: SIM_PROTOCOL_VERSION,

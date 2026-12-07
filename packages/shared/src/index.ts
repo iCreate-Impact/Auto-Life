@@ -106,12 +106,39 @@ export type {
 } from "./trackDefinition";
 export { validateTrackDefinition } from "./trackValidation";
 export { PLACEHOLDER_TRACK } from "./tracks/placeholderTrack";
+export {
+  SOLARIA_GP,
+  SOLARIA_GP_CORNER_COUNT,
+  SOLARIA_GP_LENGTH_M,
+} from "./tracks/solariaGp";
 export { buildTrackMesh } from "./trackMesh";
 export type {
   TrackMeshData,
   TrackMeshSection,
   TrackMeshSet,
+  TrackRunoffSection,
 } from "./trackMesh";
+export {
+  RACE_RULES,
+  RACE_SESSION_VERSION,
+  RaceSession,
+  createRaceVehicleSample,
+  isLapRecordEligible,
+  isPointInPitLane,
+  wheelsOnTrack,
+} from "./raceSession";
+export type {
+  RaceSessionOptions,
+  RaceVehicleSample,
+  RaceWheelSample,
+} from "./raceSession";
+export {
+  TrackProjector,
+  forwardDeltaS,
+  wrapS,
+} from "./trackProjection";
+export type { TrackProjection } from "./trackProjection";
+export { applyPitLimiter } from "./pitLimiter";
 export { LAP_SCHEMA_VERSION } from "./lap";
 export type {
   LapInvalidReason,

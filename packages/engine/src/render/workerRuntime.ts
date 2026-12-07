@@ -69,6 +69,7 @@ export function startRenderWorker(scope: RenderWorkerScope): void {
             widthCssPx: message.widthCssPx,
             heightCssPx: message.heightCssPx,
             fallbackReason: result.fallbackReason,
+            carAsset: result.carAsset,
           };
           scope.postMessage({
             v: RENDER_PROTOCOL_VERSION,

@@ -99,6 +99,7 @@ export class MainThreadRenderHost implements RenderHost {
         widthCssPx: viewport.widthCssPx,
         heightCssPx: viewport.heightCssPx,
         fallbackReason: created.fallbackReason ?? options.fallbackReason,
+        carAsset: created.carAsset,
       };
 
       const host = new MainThreadRenderHost(

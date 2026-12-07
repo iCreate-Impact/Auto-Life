@@ -77,23 +77,23 @@ wheelNode.translation = hardpointM + [0, -suspensionLengthM, 0]
 suspensionLengthM in [restLengthM - maxCompressionM, restLengthM]
 ```
 
-**A still needs to confirm this formula** against how the runtime places visual
-wheels (R2). If the loader puts the wheel node at the hardpoint and applies its
-own offset, the GLB must not bake the offset twice. If the loader expects the
-node origin at the contact patch, the mapping changes by `tyreRadiusM`.
-
-Also confirm the visual root offset. The Kestrel chassis spans y=-0.24..+0.24,
-while a wheel centre at y=-0.30 with r=0.32 puts the contact patch at y=-0.62.
-The placeholder visual and the GLB need the same root convention.
+**R2 is confirmed by the runtime loader.** The GLB bakes the full-droop
+translation above. `LoadedCarVisual` verifies each node is within 1 cm of that
+position, then writes `hardpointM + [0, -suspensionLengthM, 0]` every frame.
+The loader does not add a second visual root offset; the GLB root is at the car
+origin. The chassis spans y=-0.24..+0.24, the wheel centre at y=-0.30 with
+r=0.32 puts the contact patch at y=-0.62, and the runtime car root is the same
+origin used by the placeholder.
 
 ## Node and material names
 
 - Wheel nodes are named exactly `frontLeft`, `frontRight`, `rearLeft`,
   `rearRight`. Do not use `FL`, `FR`, `RL`, `RR`, `wheel_FL`, or Blender's
   `.001` suffix.
-- `meta.wheelNodes` maps each id to the exact GLB node name. B uses the same
-  string for the key and value. A's phase1-core test fixture allows different
-  values; R13 asks A to confirm the loader does not require that.
+- `meta.wheelNodes` maps each id to the exact GLB node name. The Kestrel uses
+  the same string for the key and value. The loader resolves nodes only through
+  this map, so an asset may use different node names without a loader change
+  (R13).
 - Recommended hierarchy: car root -> wheel node (translation above) -> wheel
   mesh. No scale on the wheel node; apply transforms before export.
 - Wheel spin axis is local X. The sign must match forward motion; A confirms
@@ -119,13 +119,33 @@ Per-model LOD0 ceilings: Pipit 28k, Kestrel 38k, Varek 44k, Solenne 52k.
 The whole car (all LODs + textures) must stay under 5.0 MB. Paint/livery
 textures are max 512 px and KTX2.
 
+## Current Kestrel build
+
+`pnpm --filter @auto-life/assets assets:build-kestrel` produced:
+
+| LOD | Triangles | Unique primitives | Runtime draw calls | Bytes |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | 19,864 | 6 | 12 | 170,580 |
+| 1 | 4,248 | 6 | 12 | 105,384 |
+| 2 | 1,104 | 6 | 12 | 87,660 |
+
+All three are under the per-LOD triangle and byte ceilings. The four tires
+share one mesh and the four rims share one mesh, so the GLB has six primitives
+while the runtime issues twelve draw calls. Manifest build:
+`e001fb11b612e637`.
+
 ## C2 acceptance checklist
 
-- [ ] GLB loads with `EXT_meshopt_compression` and `KHR_texture_basisu`.
-- [ ] Four exact wheel node names, one each.
-- [ ] `paint` and `livery` materials exist and are separate.
-- [ ] `meta.triangles`, `drawCalls`, and `boundsM` match the GLB.
-- [ ] KTX2 textures pass `ktx validate -g`.
-- [ ] Khronos glTF Validator: 0 errors.
-- [ ] Preview renders on both renderer backends once A wires the loader.
-- [ ] A confirms the wheel placement and visual root formula (R2).
+- [x] GLB loads with `EXT_meshopt_compression` and `KHR_texture_basisu` on
+  WebGL2 (main-thread and worker).
+- [ ] WebGPU load confirmed. The local Playwright Chromium exposes no
+  `navigator.gpu`, so this remains open (R1).
+- [x] Four exact wheel node names, one each.
+- [x] `paint` and `livery` materials exist and are separate.
+- [x] `meta.triangles`, `drawCalls`, and `boundsM` match the GLB.
+- [ ] KTX2 textures pass `ktx validate -g`. KTX-Software is not installed on
+  this machine; the glTF Validator reports 0 errors.
+- [x] Khronos glTF Validator: 0 errors. It reports the expected unsupported
+  extension and `image/ktx2` warnings.
+- [x] Preview renders on WebGL2; the WebGPU preview is pending R1.
+- [x] Wheel placement and visual root formula confirmed by `LoadedCarVisual`.

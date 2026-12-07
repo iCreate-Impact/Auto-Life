@@ -1,7 +1,7 @@
 import { SIM_WHEEL_COUNT, type SimTelemetry } from "@auto-life/shared";
 import * as THREE from "three/webgpu";
 
-import type { CarVisual } from "./carVisual";
+import type { CarVisualLike } from "./carVisual";
 import type { CarRenderState } from "./types";
 
 const FORCE_SCALE_M_PER_N = 1 / 6000;
@@ -27,7 +27,7 @@ export class TireForceDebug {
   private readonly direction = new THREE.Vector3();
   private telemetry: SimTelemetry | null = null;
 
-  constructor(private readonly car: CarVisual) {
+  constructor(private readonly car: CarVisualLike) {
     this.group.name = "tire-force-debug";
     this.group.visible = false;
     this.car.group.add(this.group);

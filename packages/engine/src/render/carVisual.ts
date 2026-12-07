@@ -8,8 +8,14 @@ import {
 
 const TAU = Math.PI * 2;
 
+export interface CarVisualLike {
+  readonly group: THREE.Group;
+  getWheelContactLocalPosition(index: number, out: THREE.Vector3): boolean;
+  update(state: CarRenderState): void;
+}
+
 /** Placeholder low-poly car. Dimensions come from a visual-only spec for now. */
-export class CarVisual {
+export class CarVisual implements CarVisualLike {
   readonly group = new THREE.Group();
 
   private readonly spec: CarVisualSpec;

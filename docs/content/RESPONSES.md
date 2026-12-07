@@ -15,10 +15,14 @@ mapping, renderer track, replay-track wiring and telemetry v4 surface field are
 in the working tree. See [`PHASE2A_REPORT.md`](../PHASE2A_REPORT.md) and
 [`FEEL_TUNING.md`](../FEEL_TUNING.md). The work is not committed yet.
 
-The Kestrel loader spike is still blocked: `apps/web/public/assets/manifest.json`
-is empty and this checkout contains no GLB, KTX2, image or audio assets. A
-fetched `origin` and found no B merge after `353e67e`; local `main` and
-`origin/main` are identical.
+C2 is implemented for WebGL2. `apps/web/public/assets/manifest.json` now
+contains the three Kestrel LODs and the `kestrel-240` car zone. The runtime
+loader fetches the manifest, loads `kestrel-240.lod0.glb` through `GLTFLoader`,
+`KTX2Loader`, and `MeshoptDecoder`, and replaces the placeholder car. The
+WebGL2 main-thread and worker Playwright boot tests pass with the real GLB and
+assert all four full-droop wheel translations. WebGPU remains open because the
+local Playwright Chromium exposes no `navigator.gpu`; the WebGPU boot test
+skips rather than reporting a false pass.
 
 ## Files in the handoff
 
@@ -184,15 +188,35 @@ Accepted `meta` fields: `lod`, `group`, `triangles`, `drawCalls`, `boundsM`,
 `boundsM` is `{ min: [x,y,z], max: [x,y,z] }`. `wheelNodes` must contain
 exactly the four real ids above; `FL`/`FR`/`RL`/`RR` are rejected.
 
-Loader requirements: the game will wire `KTX2Loader` and `MeshoptDecoder`. B's
-cars use KTX2 textures and meshopt compression, so both are required. When the
-Kestrel GLB arrives, A will run a minimal loader spike on WebGPU and WebGL2 and
-report whether KTX2 and meshopt work. Cars 2–4 are gated on that result.
+Loader requirements: the game wires `KTX2Loader` and `MeshoptDecoder`. B's cars
+use KTX2 textures and meshopt compression, so both are required. The loader
+selects `meta.group === "car.<id>"` and `meta.lod === 0`, resolves wheel nodes
+through `meta.wheelNodes`, and verifies the full-droop translation before
+runtime suspension offset. Cars 2–4 remain gated on the WebGPU half of R1.
 
-As of this M2a stop, `apps/web/public/assets/manifest.json` still has empty
-`assets` and `zones`, no GLB/KTX2 file exists in the checkout, and
-`apps/web/public/basis/` is absent. The loader spike has therefore not run and
-there is no backend result to report yet.
+## C2 Kestrel result
+
+Build `e001fb11b612e637`:
+
+| LOD | Triangles | Unique primitives | Runtime draw calls | Bytes |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | 19,864 | 6 | 12 | 170,580 |
+| 1 | 4,248 | 6 | 12 | 105,384 |
+| 2 | 1,104 | 6 | 12 | 87,660 |
+
+- `EXT_meshopt_compression` and `KHR_texture_basisu` are present on all three.
+- Embedded textures are 512x512 ETC1S KTX2; paint and livery are separate
+  materials.
+- Wheel nodes are exactly `frontLeft`, `frontRight`, `rearLeft`, `rearRight`
+  at `hardpointM - [0, 0.30, 0]`.
+- `apps/web/public/basis/` now contains `basis_transcoder.js` and
+  `basis_transcoder.wasm` from the pinned Three.js package.
+- WebGL2 main-thread boot: pass. WebGL2 worker boot with shared state: pass.
+- WebGPU: not verified. `navigator.gpu` is absent in the local Playwright
+  Chromium, so the test skips. R1 stays partial until a real WebGPU run.
+- KTX-Software `ktx validate` was not run because the CLI is absent. The
+  Khronos glTF Validator reports 0 errors and the expected unsupported-extension
+  / `image/ktx2` warnings.
 
 ## Ghost and telemetry
 

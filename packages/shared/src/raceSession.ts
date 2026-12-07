@@ -28,13 +28,26 @@ export interface RaceSessionOptions {
 
 interface SectorTarget {
   readonly sectorIndex: number;
+  readonly gateId: string;
   readonly sM: number;
 }
 
+interface GateTarget {
+  readonly id: string;
+  readonly sM: number;
+  readonly widthM: number;
+}
+
 const EPSILON = 1e-6;
-const MIN_PROGRESS_JUMP_M = 4;
-const WRONG_WAY_SPEED_MS = 3;
-const PIT_SPEED_GRACE_KPH = 2;
+
+/** Deterministic cut/limit thresholds shared by the worker and future server. */
+export const RACE_RULES = Object.freeze({
+  gateCorridorMarginM: 0.5,
+  minProgressJumpM: 4,
+  wrongWaySpeedMs: 3,
+  pitSpeedGraceKph: 2,
+  pitSpeedGraceSeconds: 0.5,
+});
 
 export function createRaceVehicleSample(): RaceVehicleSample {
   return {
@@ -60,6 +73,7 @@ export class RaceSession {
 
   private readonly projector: TrackProjector;
   private readonly targets: readonly SectorTarget[];
+  private readonly gateTargets: readonly GateTarget[];
   private readonly carId: string;
   private readonly setupHash: string;
 
@@ -84,6 +98,10 @@ export class RaceSession {
   private offTrack = false;
   private pitLimiterActive = false;
   private pitSpeeding = false;
+  private lapStartedInPitLane = false;
+  private pitLaneVisited = false;
+  private lapEndedInPitLane = false;
+  private previousLateralM: number | null = null;
   private currentSectorTimes: SectorTime[] = [];
   private currentInvalidReasons: LapInvalidReason[] = [];
   private completedLaps: LapSummary[] = [];
@@ -97,6 +115,7 @@ export class RaceSession {
     this.setupHash = options.setupHash;
     this.projector = new TrackProjector(track);
     this.targets = buildSectorTargets(track, this.projector.lengthM);
+    this.gateTargets = buildGateTargets(track, this.projector.lengthM);
   }
 
   start(): void {
@@ -151,6 +170,10 @@ export class RaceSession {
     this.offTrack = false;
     this.pitLimiterActive = false;
     this.pitSpeeding = false;
+    this.lapStartedInPitLane = false;
+    this.pitLaneVisited = false;
+    this.lapEndedInPitLane = false;
+    this.previousLateralM = null;
     this.currentSectorTimes = [];
     this.currentInvalidReasons = [];
     this.completedLaps = [];
@@ -187,6 +210,7 @@ export class RaceSession {
       return;
     }
 
+    const stepStartSessionTime = this.sessionTimeSeconds;
     this.sessionTimeSeconds += dtSeconds;
     this.topSpeedMs = Math.max(this.topSpeedMs, sample.speedMs);
     const projection = this.projector.project(
@@ -197,6 +221,8 @@ export class RaceSession {
       sample.wheels.length === 4 &&
       !sample.wheels.some(isWheelOnTrack);
     this.updateTrackLimits(sample, projection.tangentM, dtSeconds);
+    const lateralBefore = this.previousLateralM ?? projection.lateralM;
+    const lapDistanceBefore = this.cumulativeS - this.lapStartCumulativeS;
     this.updatePitLane(
       projection.sM,
       projection.lateralM,
@@ -204,7 +230,17 @@ export class RaceSession {
       dtSeconds,
     );
     this.updateProgress(sample, projection.sM, dtSeconds);
-    this.updateSectorTargets(sample);
+    const lapDistanceAfter = this.cumulativeS - this.lapStartCumulativeS;
+    this.updateSectorTargets(
+      sample,
+      stepStartSessionTime,
+      dtSeconds,
+      lapDistanceBefore,
+      lapDistanceAfter,
+      lateralBefore,
+      projection.lateralM,
+    );
+    this.previousLateralM = projection.lateralM;
 
     if (
       this.rules.timeLimitSeconds !== null &&
@@ -273,6 +309,10 @@ export class RaceSession {
     this.offTrackSeconds = 0;
     this.wrongWaySeconds = 0;
     this.pitSpeedingSeconds = 0;
+    this.lapStartedInPitLane = false;
+    this.pitLaneVisited = false;
+    this.lapEndedInPitLane = false;
+    this.previousLateralM = null;
   }
 
   private updateTrackLimits(
@@ -295,7 +335,7 @@ export class RaceSession {
       sample.forward[0] * tangentM[0] +
       sample.forward[1] * tangentM[1] +
       sample.forward[2] * tangentM[2];
-    if (sample.speedMs > WRONG_WAY_SPEED_MS && forwardDot < -0.5) {
+    if (sample.speedMs > RACE_RULES.wrongWaySpeedMs && forwardDot < -0.5) {
       this.wrongWaySeconds += dtSeconds;
       if (
         this.wrongWaySeconds > this.rules.trackLimits.wrongWaySeconds
@@ -317,16 +357,24 @@ export class RaceSession {
     this.pitLimiterActive =
       pitLane !== undefined &&
       isPointInPitLane(pitLane, sM, lateralM);
+    this.lapEndedInPitLane = this.pitLimiterActive;
     this.pitSpeeding = false;
     if (!this.pitLimiterActive || !pitLane) {
       this.pitSpeedingSeconds = 0;
       return;
     }
+    this.pitLaneVisited = true;
+    this.addReason("pitLane");
+    if (this.previousSM === null) {
+      this.lapStartedInPitLane = true;
+      this.addReason("outLap");
+    }
     const limitMs = pitLane.speedLimitKph / 3.6;
-    this.pitSpeeding = speedMs > limitMs + PIT_SPEED_GRACE_KPH / 3.6;
+    this.pitSpeeding =
+      speedMs > limitMs + RACE_RULES.pitSpeedGraceKph / 3.6;
     if (this.pitSpeeding) {
       this.pitSpeedingSeconds += dtSeconds;
-      if (this.pitSpeedingSeconds > 0.5) {
+      if (this.pitSpeedingSeconds > RACE_RULES.pitSpeedGraceSeconds) {
         this.addReason("pitLane");
       }
     } else {
@@ -349,7 +397,7 @@ export class RaceSession {
       this.projector.lengthM,
     );
     const maxJumpM = Math.max(
-      MIN_PROGRESS_JUMP_M,
+      RACE_RULES.minProgressJumpM,
       sample.speedMs * dtSeconds * 4 + 2,
     );
     if (Math.abs(deltaS) > maxJumpM) {
@@ -359,35 +407,123 @@ export class RaceSession {
     this.cumulativeS += deltaS;
   }
 
-  private updateSectorTargets(sample: RaceVehicleSample): void {
-    let lapDistance = this.cumulativeS - this.lapStartCumulativeS;
-    while (
-      this.nextTargetIndex < this.targets.length &&
-      lapDistance + EPSILON >= this.targets[this.nextTargetIndex].sM
-    ) {
+  private updateSectorTargets(
+    sample: RaceVehicleSample,
+    stepStartSessionTime: number,
+    dtSeconds: number,
+    lapDistanceBefore: number,
+    lapDistanceAfter: number,
+    lateralBefore: number,
+    lateralAfter: number,
+  ): void {
+    const expected = this.targets[this.nextTargetIndex];
+    if (!expected) {
+      return;
+    }
+    this.detectGateCrossings(
+      expected,
+      lapDistanceBefore,
+      lapDistanceAfter,
+      lateralBefore,
+      lateralAfter,
+    );
+
+    let segmentStartM = lapDistanceBefore;
+    while (this.nextTargetIndex < this.targets.length) {
       const target = this.targets[this.nextTargetIndex];
-      const sectorTimeSeconds =
-        this.sessionTimeSeconds - this.sectorStartSessionTime;
+      if (lapDistanceAfter + EPSILON < target.sM) {
+        break;
+      }
+      if (segmentStartM > target.sM + EPSILON) {
+        // Do not let a missed target wedge the lap forever. The gate-order
+        // check above has already added the shortcut reason.
+        this.nextTargetIndex += 1;
+        continue;
+      }
+
+      const fraction = crossingFraction(
+        segmentStartM,
+        lapDistanceAfter,
+        target.sM,
+      );
+      const crossingTime =
+        stepStartSessionTime + fraction * dtSeconds;
       this.currentSectorTimes.push({
         index: target.sectorIndex,
-        timeSeconds: sectorTimeSeconds,
+        timeSeconds: crossingTime - this.sectorStartSessionTime,
         valid: this.currentInvalidReasons.length === 0,
       });
-      this.sectorStartSessionTime = this.sessionTimeSeconds;
+      this.sectorStartSessionTime = crossingTime;
       this.sectorIndex = target.sectorIndex + 1;
       this.nextTargetIndex += 1;
 
       if (this.nextTargetIndex === this.targets.length) {
-        this.completeLap(sample);
-        lapDistance = 0;
-        break;
+        this.completeLap(
+          sample,
+          crossingTime - this.lapStartSessionTime,
+          target.sM,
+          crossingTime,
+        );
+        return;
+      }
+      segmentStartM = target.sM;
+    }
+  }
+
+  private detectGateCrossings(
+    expected: SectorTarget,
+    lapDistanceBefore: number,
+    lapDistanceAfter: number,
+    lateralBefore: number,
+    lateralAfter: number,
+  ): void {
+    for (const gate of this.gateTargets) {
+      if (
+        !crossesForward(
+          lapDistanceBefore,
+          lapDistanceAfter,
+          gate.sM,
+        )
+      ) {
+        continue;
+      }
+      if (gate.id !== expected.gateId) {
+        this.addReason("shortcut");
+        continue;
+      }
+      const fraction = crossingFraction(
+        lapDistanceBefore,
+        lapDistanceAfter,
+        gate.sM,
+      );
+      const lateralM =
+        lateralBefore + (lateralAfter - lateralBefore) * fraction;
+      if (
+        Math.abs(lateralM) >
+        gate.widthM * 0.5 + RACE_RULES.gateCorridorMarginM
+      ) {
+        this.addReason("shortcut");
       }
     }
   }
 
-  private completeLap(sample: RaceVehicleSample): void {
-    const lapTimeSeconds =
-      this.sessionTimeSeconds - this.lapStartSessionTime;
+  private completeLap(
+    sample: RaceVehicleSample,
+    lapTimeSeconds: number,
+    lapEndDistanceM: number,
+    crossingTime: number,
+  ): void {
+    const startsInPitLane = this.pitLimiterActive;
+    if (this.lapStartedInPitLane) {
+      this.addReason("outLap");
+    }
+    if (this.pitLaneVisited) {
+      this.addReason("pitLane");
+    }
+    if (this.lapEndedInPitLane) {
+      this.addReason("inLap");
+    }
+
     const sectors = [...this.currentSectorTimes];
     const valid =
       this.currentInvalidReasons.length === 0 &&
@@ -411,8 +547,11 @@ export class RaceSession {
       finishTick: sample.tick,
     };
     this.completedLaps.push(lap);
-    if (valid && (this.bestLapTimeSeconds === null ||
-      lapTimeSeconds < this.bestLapTimeSeconds)) {
+    if (
+      isLapRecordEligible(lap) &&
+      (this.bestLapTimeSeconds === null ||
+        lapTimeSeconds < this.bestLapTimeSeconds)
+    ) {
       this.bestLapTimeSeconds = lapTimeSeconds;
       this.bestLapNumber = this.lapNumber;
     }
@@ -426,9 +565,9 @@ export class RaceSession {
       return;
     }
 
-    this.lapStartSessionTime = this.sessionTimeSeconds;
-    this.sectorStartSessionTime = this.sessionTimeSeconds;
-    this.lapStartCumulativeS = this.cumulativeS;
+    this.lapStartSessionTime = crossingTime;
+    this.sectorStartSessionTime = crossingTime;
+    this.lapStartCumulativeS += lapEndDistanceM;
     this.nextTargetIndex = 0;
     this.sectorIndex = 1;
     this.currentSectorTimes = [];
@@ -437,6 +576,14 @@ export class RaceSession {
     this.offTrackSeconds = 0;
     this.wrongWaySeconds = 0;
     this.pitSpeedingSeconds = 0;
+    this.lapStartedInPitLane = startsInPitLane;
+    this.pitLaneVisited = startsInPitLane;
+    this.lapEndedInPitLane = false;
+    this.previousLateralM = null;
+    if (startsInPitLane) {
+      this.addReason("outLap");
+      this.addReason("pitLane");
+    }
   }
 
   private addReason(reason: LapInvalidReason): void {
@@ -464,10 +611,64 @@ function buildSectorTargets(
     if (target <= previous + EPSILON) {
       target += track.closed ? lengthM : 0;
     }
-    targets.push({ sectorIndex: sector.index, sM: target });
+    targets.push({
+      sectorIndex: sector.index,
+      gateId: sector.endGateId,
+      sM: target,
+    });
     previous = target;
   }
   return targets;
+}
+
+function buildGateTargets(
+  track: TrackDefinition,
+  lengthM: number,
+): GateTarget[] {
+  return track.gates.map((gate) => ({
+    id: gate.id,
+    widthM: gate.widthM,
+    // A start/finish gate at s=0 is crossed at the end of the lap, not at
+    // the instant the lap starts.
+    sM: track.closed && gate.sM <= EPSILON ? lengthM : gate.sM,
+  }));
+}
+
+function crossesForward(
+  beforeM: number,
+  afterM: number,
+  targetM: number,
+): boolean {
+  return (
+    afterM > beforeM + EPSILON &&
+    beforeM < targetM - EPSILON &&
+    afterM >= targetM - EPSILON
+  );
+}
+
+function crossingFraction(
+  beforeM: number,
+  afterM: number,
+  targetM: number,
+): number {
+  const span = afterM - beforeM;
+  if (Math.abs(span) < EPSILON) {
+    return 0;
+  }
+  return Math.min(1, Math.max(0, (targetM - beforeM) / span));
+}
+
+export function isLapRecordEligible(lap: LapSummary): boolean {
+  return (
+    lap.valid &&
+    lap.lapTimeSeconds !== null &&
+    !lap.invalidReasons.some(
+      (reason) =>
+        reason === "pitLane" ||
+        reason === "inLap" ||
+        reason === "outLap",
+    )
+  );
 }
 
 export function wheelsOnTrack(

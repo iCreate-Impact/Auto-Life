@@ -2,7 +2,126 @@
   "schemaVersion": 1,
   "id": "phase1-content",
   "baseUrl": "/assets/",
-  "assets": [],
-  "zones": [],
+  "assets": [
+    {
+      "key": "kestrel-240-lod0",
+      "kind": "model",
+      "path": "cars/kestrel-240/kestrel-240.lod0.glb",
+      "mimeType": "model/gltf-binary",
+      "meta": {
+        "lod": 0,
+        "group": "car.kestrel-240",
+        "triangles": 19864,
+        "drawCalls": 6,
+        "boundsM": {
+          "min": [
+            -0.9401,
+            -0.62,
+            -2.08
+          ],
+          "max": [
+            0.9401,
+            0.5624,
+            2.08
+          ]
+        },
+        "paintMaterial": "paint",
+        "liveryMaterial": "livery",
+        "wheelNodes": {
+          "frontLeft": "frontLeft",
+          "frontRight": "frontRight",
+          "rearLeft": "rearLeft",
+          "rearRight": "rearRight"
+        }
+      }
+    },
+    {
+      "key": "kestrel-240-lod1",
+      "kind": "model",
+      "path": "cars/kestrel-240/kestrel-240.lod1.glb",
+      "mimeType": "model/gltf-binary",
+      "meta": {
+        "lod": 1,
+        "group": "car.kestrel-240",
+        "triangles": 4248,
+        "drawCalls": 6,
+        "boundsM": {
+          "min": [
+            -0.9401,
+            -0.62,
+            -2.08
+          ],
+          "max": [
+            0.9401,
+            0.5624,
+            2.08
+          ]
+        },
+        "paintMaterial": "paint",
+        "liveryMaterial": "livery",
+        "wheelNodes": {
+          "frontLeft": "frontLeft",
+          "frontRight": "frontRight",
+          "rearLeft": "rearLeft",
+          "rearRight": "rearRight"
+        }
+      }
+    },
+    {
+      "key": "kestrel-240-lod2",
+      "kind": "model",
+      "path": "cars/kestrel-240/kestrel-240.lod2.glb",
+      "mimeType": "model/gltf-binary",
+      "meta": {
+        "lod": 2,
+        "group": "car.kestrel-240",
+        "triangles": 1104,
+        "drawCalls": 6,
+        "boundsM": {
+          "min": [
+            -0.9401,
+            -0.62,
+            -2.08
+          ],
+          "max": [
+            0.9401,
+            0.5624,
+            2.08
+          ]
+        },
+        "paintMaterial": "paint",
+        "liveryMaterial": "livery",
+        "wheelNodes": {
+          "frontLeft": "frontLeft",
+          "frontRight": "frontRight",
+          "rearLeft": "rearLeft",
+          "rearRight": "rearRight"
+        }
+      }
+    }
+  ],
+  "zones": [
+    {
+      "id": "kestrel-240",
+      "kind": "car",
+      "assetKeys": [
+        "kestrel-240-lod0",
+        "kestrel-240-lod1",
+        "kestrel-240-lod2"
+      ],
+      "boundsM": {
+        "min": [
+          -0.9401,
+          -0.62,
+          -2.08
+        ],
+        "max": [
+          0.9401,
+          0.5624,
+          2.08
+        ]
+      }
+    }
+  ],
   "allowUnregistered": []
 }

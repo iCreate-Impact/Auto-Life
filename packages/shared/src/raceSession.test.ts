@@ -6,6 +6,7 @@ import type { InputFrame } from "./input";
 import { applyPitLimiter } from "./pitLimiter";
 import {
   RaceSession,
+  isLapRecordEligible,
   type RaceVehicleSample,
   type RaceWheelSample,
 } from "./raceSession";
@@ -47,7 +48,7 @@ describe("RaceSession on Solaria GP", () => {
     expect(lap?.valid).toBe(true);
     expect(lap?.lapTimeSeconds).toBeCloseTo(
       SOLARIA_GP_LENGTH_M / SPEED_MS,
-      0,
+      2,
     );
     expect(lap?.sectors).toHaveLength(3);
     expect(lap?.sectors.map((sector) => sector.index)).toEqual([1, 2, 3]);
@@ -59,7 +60,19 @@ describe("RaceSession on Solaria GP", () => {
       0,
     );
     expect(sectorSum).toBeCloseTo(lap?.lapTimeSeconds ?? 0, 6);
+    expect(lap && isLapRecordEligible(lap)).toBe(true);
     expect(snapshot.lastLap).toEqual(lap);
+  });
+
+  it("flags a gate crossing outside the lateral corridor as a shortcut", () => {
+    const session = newSession(rules());
+    driveLap(session, SOLARIA_GP, {
+      targetLaps: 1,
+      lateralM: 11,
+    });
+    const lap = session.getSnapshot().completedLaps[0];
+    expect(lap?.valid).toBe(false);
+    expect(lap?.invalidReasons).toContain("shortcut");
   });
 
   it("finishes the session when the lap limit is reached", () => {
@@ -114,6 +127,9 @@ describe("RaceSession on Solaria GP", () => {
     const lap = snapshot.completedLaps[0];
     expect(lap?.valid).toBe(false);
     expect(lap?.invalidReasons).toContain("pitLane");
+    expect(lap?.invalidReasons).toContain("outLap");
+    expect(lap?.invalidReasons).toContain("inLap");
+    expect(lap && isLapRecordEligible(lap)).toBe(false);
     expect(snapshot.pitSpeeding).toBe(true);
   });
 
