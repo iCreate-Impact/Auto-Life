@@ -4,10 +4,12 @@ Browser driving game. Next.js is the shell; the driving engine runs in WebGPU (W
 
 ## Hard rules (never break)
 
-1. **Commit and push completed work, with a real description.** You may run `git commit` and `git push` on the current branch. Every commit must include a descriptive message body explaining what changed and why. Do not add `Co-authored-by` trailers or any other author/attribution trailer. Do not amend, rebase, tag, or stash unless I explicitly ask.
+1. **Commit completed milestones, with a real description.** You may run `git commit` on the current branch at a milestone boundary. Every commit must include a descriptive message body explaining what changed and why. Do not add `Co-authored-by` trailers or any other author/attribution trailer. Do not amend, rebase, tag, or stash unless I explicitly ask.
+   - Do not run `git push` until the milestone's human gate has been signed off. When a pushed milestone is authorized, push only the current branch and report the result.
    - Read-only git is fine: `git status`, `git diff`, `git log`.
-   - At the end of each milestone, tell me what changed, the commit hash, and whether the push succeeded.
-2. **Plan first.** For any task larger than a small fix, post a short plan (files touched, approach, risks) and wait for my confirmation before writing code.
+   - At the end of each milestone, tell me what changed, the commit hash, and whether it is local-only or pushed.
+2. **Plan first.** For any task larger than a small fix, post a short plan (files touched, approach, risks) and wait for my confirmation before writing code. An explicit standing brief authorizes work inside its stated scope and sections without a separate plan approval; stop at its human gates and stop conditions.
+   - This repository has one engineer. Do not split implementation into Workstream A/B or wait for a second engineer's handoff; reconcile any stale A/B notes against the code.
 3. **Never delete or overwrite files outside the task's scope.** No destructive commands (`rm -rf`, `git reset --hard`, `git clean`, force anything) without explicit approval.
 4. **Do not add dependencies** without asking. Say what it is, why, and its size.
 5. **Do not install global tools or edit config outside the repo.**
